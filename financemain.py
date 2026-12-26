@@ -30,7 +30,10 @@ def initialize_database():
         time TEXT NOT NULL,
         amount REAL NOT NULL,
         category TEXT,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        direction TEXT NOT NULL DEFAULT 'debit' CHECK (direction IN ('debit', 'credit')),
+        bucket TEXT DEFAULT 'personal' CHECK (bucket IN ('personal', 'household')),
+        CHECK (direction = 'credit' OR bucket IS NOT NULL)
     )
     ''')
     cur.execute('''
@@ -41,7 +44,10 @@ def initialize_database():
         time TEXT NOT NULL,
         amount REAL NOT NULL,
         category TEXT,
-        deleted_at TIMESTAMP DEFAULT NOW()
+        deleted_at TIMESTAMP DEFAULT NOW(),
+        direction TEXT NOT NULL DEFAULT 'debit' CHECK (direction IN ('debit', 'credit')),
+        bucket TEXT DEFAULT 'personal' CHECK (bucket IN ('personal', 'household')),
+        CHECK (direction = 'credit' OR bucket IS NOT NULL)
     )
     ''')
     conn.commit()
@@ -322,7 +328,10 @@ def delete_transaction(transaction_id):
     conn = get_db_connection()
     cur = conn.cursor()
     # Fetch the transaction first
-    cur.execute("SELECT id, date, time, amount, category FROM transactions WHERE id = %s", (transaction_id,))
+    cur.execute("""
+        SELECT id, date, time, amount, category, direction, bucket
+        FROM transactions WHERE id = %s FOR UPDATE
+    """, (transaction_id,))
     row = cur.fetchone()
     if not row:
         cur.close()
@@ -330,9 +339,9 @@ def delete_transaction(transaction_id):
         return jsonify({"error": "Not found"}), 404
     # Insert into trash
     cur.execute("""
-        INSERT INTO deleted_transactions (original_id, date, time, amount, category, deleted_at)
-        VALUES (%s, %s, %s, %s, %s, NOW())
-    """, (row[0], row[1], row[2], row[3], row[4]))
+        INSERT INTO deleted_transactions (original_id, date, time, amount, category, direction, bucket, deleted_at)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, NOW())
+    """, row)
     # Remove from main table
     cur.execute("DELETE FROM transactions WHERE id = %s", (transaction_id,))
     conn.commit()
@@ -366,8 +375,8 @@ def restore_transaction(trash_id):
     conn = get_db_connection()
     cur = conn.cursor()
     cur.execute("""
-        SELECT date, time, amount, category
-        FROM deleted_transactions WHERE id = %s
+        SELECT date, time, amount, category, direction, bucket
+        FROM deleted_transactions WHERE id = %s FOR UPDATE
     """, (trash_id,))
     row = cur.fetchone()
     if not row:
@@ -375,9 +384,9 @@ def restore_transaction(trash_id):
         conn.close()
         return jsonify({"error": "Not found"}), 404
     cur.execute("""
-        INSERT INTO transactions (date, time, amount, category)
-        VALUES (%s, %s, %s, %s)
-    """, (row[0], row[1], row[2], row[3]))
+        INSERT INTO transactions (date, time, amount, category, direction, bucket)
+        VALUES (%s, %s, %s, %s, %s, %s)
+    """, row)
     cur.execute("DELETE FROM deleted_transactions WHERE id = %s", (trash_id,))
     conn.commit()
     cur.close()
