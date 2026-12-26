@@ -15,8 +15,8 @@ function queries(name) {
   })
 }
 const fresh = queries('initialize_database').slice(0,3).join(';')
-const pools = readFileSync('migrations/002_pools.sql', 'utf8')
-const legacy = queries('initialize_database').slice(0,2).join(';').replace(/,\s+direction TEXT[\s\S]*?after_snapshot BOOLEAN NOT NULL DEFAULT FALSE/g, '')
+const pools = readFileSync('migrations/002_pools.sql', 'utf8') + readFileSync('migrations/003_expense_details.sql', 'utf8')
+const legacy = queries('initialize_database').slice(0,2).join(';').replace(/,\s+direction TEXT[\s\S]*?after_snapshot BOOLEAN NOT NULL DEFAULT FALSE,\s+description TEXT(?:,\s+original_created_at TIMESTAMP)?/g, '')
 const tables = ['transactions', 'deleted_transactions']
 const rows = async sql => (await db.query(sql)).rows
 const schema = async () => [
@@ -77,6 +77,7 @@ for (const direction of ['debit','credit']) {
     const trash = await move('delete_transaction',id)
     assert.deepEqual(await get(tables[1],trash),original)
     const restored = await move('restore_transaction',trash)
+    assert.equal(restored,id)
     assert.deepEqual(await get(tables[0],restored),original)
   }
 }

@@ -5,7 +5,7 @@ import re
 from flask import Flask, request, jsonify
 import json
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import psycopg2
 from psycopg2.extras import RealDictCursor
 from pywebpush import webpush, WebPushException
@@ -36,7 +36,8 @@ def initialize_database():
         direction TEXT NOT NULL DEFAULT 'debit' CHECK (direction IN ('debit', 'credit')),
         bucket TEXT CHECK (bucket IN ('personal', 'household')),
         exact_amount NUMERIC(18,2) CHECK (exact_amount > 0),
-        after_snapshot BOOLEAN NOT NULL DEFAULT FALSE
+        after_snapshot BOOLEAN NOT NULL DEFAULT FALSE,
+        description TEXT
     )
     ''')
     cur.execute('''
@@ -51,7 +52,9 @@ def initialize_database():
         direction TEXT NOT NULL DEFAULT 'debit' CHECK (direction IN ('debit', 'credit')),
         bucket TEXT CHECK (bucket IN ('personal', 'household')),
         exact_amount NUMERIC(18,2) CHECK (exact_amount > 0),
-        after_snapshot BOOLEAN NOT NULL DEFAULT FALSE
+        after_snapshot BOOLEAN NOT NULL DEFAULT FALSE,
+        description TEXT,
+        original_created_at TIMESTAMP
     )
     ''')
     cur.execute("""
@@ -135,7 +138,7 @@ def api_pending():
     conn = get_db_connection()
     cur = conn.cursor(cursor_factory=RealDictCursor)
     cur.execute("""
-        SELECT id, date, time, COALESCE(exact_amount,amount::text::numeric) AS amount, direction, bucket
+        SELECT id, date, time, COALESCE(exact_amount,amount::text::numeric) AS amount, direction, bucket, category, description
         FROM transactions
         WHERE bucket IS NULL OR (direction='debit' AND category IS NULL)
         ORDER BY id DESC
@@ -224,22 +227,30 @@ def clear_data():
     conn.close()
     return "✅ All transactions deleted!"
 
+def period_bounds(days):
+    # SMS dates are local Pakistan calendar dates. Include today exactly once.
+    today = datetime.now(timezone(timedelta(hours=5))).date()
+    if days <= 0:
+        return '', '9999-12-31'
+    return (today - timedelta(days=min(days, 365000)-1)).isoformat(), today.isoformat()
+
+
 # --- API SPENDING ---
 @app.route("/api/spending")
 def api_spending():
     days = request.args.get('days', default=30, type=int)
-    cutoff_date = datetime.now() - timedelta(days=days)
-    cutoff_str = cutoff_date.strftime('%Y-%m-%d') if days else ''
+    start, end = period_bounds(days)
     
     conn = get_db_connection()
     cur = conn.cursor()
     cur.execute("""
-    SELECT COALESCE(category, 'Uncategorized') as cat, SUM(COALESCE(exact_amount,amount::text::numeric)) as total
+    SELECT CASE WHEN category='Other' THEN 'Others'
+                ELSE COALESCE(category, 'Needs category') END AS cat, SUM(COALESCE(exact_amount,amount::text::numeric)) as total
     FROM transactions
-    WHERE date >= %s AND bucket=%s AND direction='debit'
+    WHERE date BETWEEN %s AND %s AND bucket=%s AND direction='debit'
     GROUP BY cat
     ORDER BY total DESC
-""", (cutoff_str, request.args.get('bucket', 'personal')))
+""", (start, end, request.args.get('bucket', 'personal')))
     
     rows = cur.fetchall()
     cur.close()
@@ -250,6 +261,8 @@ def api_spending():
         "labels": [row[0] for row in rows],
         "values": [float(row[1]) for row in rows],
         "total": float(total_spent),
+        "exact_values": [format(row[1], 'f') for row in rows],
+        "exact_total": format(total_spent, 'f'),
         "days": days
     }
     return jsonify(data)
@@ -283,38 +296,79 @@ def handle_sms():
 @app.route("/categorize")
 def categorize_page():
     with open('categorize.html', 'r', encoding='utf-8') as f:
-        return f.read()
+        return f.read().replace('__CATEGORIES__', json.dumps(pools.CATEGORIES))
 
 # --- UPDATE CATEGORY (called from categorize page) ---
 @app.route("/api/update_category", methods=["POST"])
 def update_category():
     data = request.get_json()
     transaction_id = data.get('transaction_id')
-    category = data.get('category')
-    
-    if not category:
-        return jsonify(error='Choose a category.'), 400
     with closing(get_db_connection()) as conn, conn, conn.cursor() as cur:
-        cur.execute("""UPDATE transactions SET category=%s
-                       WHERE id=%s AND direction='debit' AND bucket IS NOT NULL""",
-                    (category, transaction_id))
-        if not cur.rowcount:
+        cur.execute("SELECT bucket FROM transactions WHERE id=%s AND direction='debit' FOR UPDATE",
+                    (transaction_id,))
+        row = cur.fetchone()
+        if not row or not row[0]:
             return jsonify(error='Choose an expense pool first.'), 400
+        try:
+            category, description = pools.expense_details(row[0], data)
+        except ValueError as error:
+            return jsonify(error=str(error)), 400
+        cur.execute("UPDATE transactions SET category=%s, description=%s WHERE id=%s",
+                    (category, description, transaction_id))
     return jsonify(success=True)
 
 
 @app.post('/api/bucket')
 def change_bucket():
     data = request.get_json()
-    if data.get('bucket') not in pools.BUCKETS:
+    bucket = data.get('bucket')
+    if bucket not in pools.BUCKETS:
         return jsonify(error='Choose a pool.'), 400
     with closing(get_db_connection()) as conn, conn, conn.cursor() as cur:
         pools.lock_pools(cur)
-        cur.execute('UPDATE transactions SET bucket=%s WHERE id=%s',
-                    (data['bucket'], data.get('transaction_id')))
-        if not cur.rowcount:
+        tx_id = data.get('transaction_id')
+        cur.execute("""SELECT direction, bucket, category, description
+                       FROM transactions WHERE id=%s FOR UPDATE""", (tx_id,))
+        row = cur.fetchone()
+        if not row:
             return jsonify(error='Transaction missing.'), 404
-    return jsonify(success=True)
+        direction, previous, category, description = row
+        if direction == 'debit' and previous != bucket:
+            if category not in pools.CATEGORIES[bucket] and category != 'Other':
+                category, description = None, None
+        cur.execute("""UPDATE transactions SET bucket=%s, category=%s, description=%s
+                       WHERE id=%s""", (bucket, category, description, tx_id))
+    return jsonify(success=True, bucket=bucket, category=category, description=description)
+
+
+@app.get('/api/household')
+def household_detail():
+    """Reconcile the current balance against entries since setup, across all periods."""
+    with closing(get_db_connection()) as conn, conn, conn.cursor() as cur:
+        conn.set_session(isolation_level='REPEATABLE READ', readonly=True)
+        balances = pools.available(cur)
+        if balances is None:
+            return jsonify(summary=None, transactions=[])
+        cur.execute("""
+            SELECT SUM(household) FILTER (WHERE kind='snapshot'),
+                   COALESCE(SUM(household) FILTER (WHERE kind IN ('move','reversal') AND household>0),0),
+                   COALESCE(SUM(household) FILTER (WHERE kind IN ('move','reversal') AND household<0),0),
+                   COALESCE(SUM(household) FILTER (WHERE kind='correction'),0)
+            FROM pool_events
+        """)
+        opening, incoming, outgoing, adjustments = cur.fetchone()
+        with conn.cursor(cursor_factory=RealDictCursor) as rows:
+            rows.execute("""SELECT id, date, time, direction, bucket, category, description,
+                                   exact_amount AS amount FROM transactions
+                            WHERE after_snapshot AND bucket='household'
+                            ORDER BY date DESC, time DESC, id DESC""")
+            transactions = rows.fetchall()
+        credits = sum(t['amount'] for t in transactions if t['direction']=='credit')
+        spent = sum(t['amount'] for t in transactions if t['direction']=='debit')
+        return jsonify(summary=dict(opening=opening, credits=credits, funding=opening+credits,
+                                    spent=spent, incoming=incoming, outgoing=outgoing,
+                                    adjustments=adjustments, available=balances['household']),
+                       transactions=transactions)
 
 
 @app.route('/api/pools', methods=['GET', 'POST'])
@@ -370,7 +424,7 @@ def delete_transaction(transaction_id):
     cur = conn.cursor()
     pools.lock_pools(cur)
     cur.execute("""
-        SELECT id, date, time, amount, category, direction, bucket, exact_amount, after_snapshot
+        SELECT id, date, time, amount, category, direction, bucket, exact_amount, after_snapshot, description, created_at
         FROM transactions WHERE id = %s FOR UPDATE
     """, (transaction_id,))
     row = cur.fetchone()
@@ -380,8 +434,8 @@ def delete_transaction(transaction_id):
         return jsonify({"error": "Not found"}), 404
     # Insert into trash
     cur.execute("""
-        INSERT INTO deleted_transactions (original_id, date, time, amount, category, direction, bucket, exact_amount, after_snapshot, deleted_at)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
+        INSERT INTO deleted_transactions (original_id, date, time, amount, category, direction, bucket, exact_amount, after_snapshot, description, original_created_at, deleted_at)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
     """, row)
     # Remove from main table
     cur.execute("DELETE FROM transactions WHERE id = %s", (transaction_id,))
@@ -400,7 +454,7 @@ def list_deleted():
     conn = get_db_connection()
     cur = conn.cursor(cursor_factory=RealDictCursor)
     cur.execute("""
-        SELECT id, original_id, date, time, COALESCE(exact_amount,amount::text::numeric) AS amount, category, direction, bucket, deleted_at
+        SELECT id, original_id, date, time, COALESCE(exact_amount,amount::text::numeric) AS amount, category, direction, bucket, description, deleted_at
         FROM deleted_transactions
         ORDER BY deleted_at DESC
     """)
@@ -417,7 +471,7 @@ def restore_transaction(trash_id):
     cur = conn.cursor()
     pools.lock_pools(cur)
     cur.execute("""
-        SELECT date, time, amount, category, direction, bucket, exact_amount, after_snapshot
+        SELECT original_id, date, time, amount, category, direction, bucket, exact_amount, after_snapshot, description, original_created_at
         FROM deleted_transactions WHERE id = %s FOR UPDATE
     """, (trash_id,))
     row = cur.fetchone()
@@ -426,8 +480,10 @@ def restore_transaction(trash_id):
         conn.close()
         return jsonify({"error": "Not found"}), 404
     cur.execute("""
-        INSERT INTO transactions (date, time, amount, category, direction, bucket, exact_amount, after_snapshot)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        INSERT INTO transactions (id, date, time, amount, category, direction, bucket,
+                                  exact_amount, after_snapshot, description, created_at)
+        VALUES (COALESCE(%s, nextval(pg_get_serial_sequence('transactions','id'))),
+                %s, %s, %s, %s, %s, %s, %s, %s, %s, COALESCE(%s, CURRENT_TIMESTAMP))
     """, row)
     cur.execute("DELETE FROM deleted_transactions WHERE id = %s", (trash_id,))
     conn.commit()
@@ -508,7 +564,7 @@ def force_clear_subs():
 @app.route("/dashboard")
 def dashboard():
     with open('dashboard.html', 'r', encoding='utf-8') as file:
-        return file.read()
+        return file.read().replace('__CATEGORIES__', json.dumps(pools.CATEGORIES))
 
 # --- API TRANSACTIONS ---
 @app.route("/api/transactions")
@@ -516,19 +572,18 @@ def api_transactions():
     """Return recent transactions for the dashboard list."""
     
     days = request.args.get('days', default=30, type=int)
-    cutoff_date = datetime.now() - timedelta(days=days)
-    cutoff_str = cutoff_date.strftime('%Y-%m-%d') if days else ''
+    start, end = period_bounds(days)
     
     conn = get_db_connection()
     cur = conn.cursor(cursor_factory=RealDictCursor)
     
     cur.execute("""
     SELECT id, date, time, COALESCE(exact_amount,amount::text::numeric) AS amount,
-           category, direction, bucket
+           category, direction, bucket, description
     FROM transactions
-    WHERE date >= %s AND bucket=%s
-    ORDER BY id DESC
-""", (cutoff_str, request.args.get('bucket', 'personal')))
+    WHERE date BETWEEN %s AND %s AND bucket=%s
+    ORDER BY date DESC, time DESC, id DESC
+""", (start, end, request.args.get('bucket', 'personal')))
     
     rows = cur.fetchall()
     cur.close()
@@ -553,9 +608,14 @@ def add_transaction():
         bucket = pools.suggest_credit(amount)
     if bucket is not None and bucket not in pools.BUCKETS:
         return jsonify(error='Choose a pool.'), 400
-    category = data.get('category') if direction == 'debit' and bucket else None
+    category = description = None
+    if direction == 'debit' and bucket:
+        try:
+            category, description = pools.expense_details(bucket, data)
+        except ValueError as error:
+            return jsonify(error=str(error)), 400
     with closing(get_db_connection()) as conn, conn, conn.cursor() as cur:
-        tx_id = pools.save_transaction(cur, date, time, amount, direction, bucket, category)
+        tx_id = pools.save_transaction(cur, date, time, amount, direction, bucket, category, description)
     return jsonify(success=True, id=tx_id, bucket=bucket)
 
 # --- RUN SERVER ---

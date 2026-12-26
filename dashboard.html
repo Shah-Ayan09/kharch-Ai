@@ -2,979 +2,18 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes" />
-<meta name="theme-color" content="#0B0E14" />
-<link rel="manifest" href="/manifest.json" />
-<title>Kharch AI</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<style>
-  :root {
-    --bg: #0B0E14;
-    --bg-elevated: #131822;
-    --bg-subtle: #1A2029;
-    --border: #222A36;
-    --border-strong: #2E3846;
-    --fg: #F5F6F8;
-    --fg-muted: #8E8E93;
-    --fg-subtle: #5A6472;
-    --accent: #2563EB;
-    --accent-hover: #1D4ED8;
-    --accent-fg: #FFFFFF;
-    --danger: #DC2626;
-    --danger-fg: #FFFFFF;
-    --success: #22C55E;
-    --row-bg: rgba(255, 255, 255, 0.02);
-    --row-border: rgba(255, 255, 255, 0.05);
-    --row-press: rgba(255, 255, 255, 0.04);
-  }
-
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-
-  html, body {
-    height: 100%;
-    overflow: hidden;
-    background: var(--bg);
-    color: var(--fg);
-    font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    -webkit-font-smoothing: antialiased;
-    -webkit-tap-highlight-color: transparent;
-    user-select: none;
-    -webkit-user-select: none;
-  }
-
-  button { font-family: inherit; cursor: pointer; }
-
-  .app {
-    max-width: 480px;
-    width: 100%;
-    height: 100vh;
-    height: 100dvh;
-    margin: 0 auto;
-    display: flex;
-    flex-direction: column;
-    background: var(--bg);
-    overflow: hidden;
-    position: relative;
-  }
-
-  /* ---------- HEADER ---------- */
-  .header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 20px 20px 16px;
-    flex-shrink: 0;
-    position: relative;
-    z-index: 10;
-  }
-
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 4px 6px 4px 0;
-    background: transparent;
-    border: none;
-    pointer-events: none;
-  }
-
-  .brand-mark {
-    width: 32px;
-    height: 32px;
-    border-radius: 8px;
-    background: var(--accent);
-    display: grid;
-    place-items: center;
-    color: var(--accent-fg);
-    font-weight: 700;
-    font-size: 15px;
-    letter-spacing: -0.02em;
-  }
-
-  .brand-name {
-    font-size: 16px;
-    font-weight: 600;
-    letter-spacing: -0.02em;
-    color: var(--fg);
-  }
-
-  .header-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .icon-btn {
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    color: var(--fg-muted);
-    display: grid;
-    place-items: center;
-    transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
-    position: relative;
-  }
-  .icon-btn:hover {
-    background: rgba(255, 255, 255, 0.06);
-    color: var(--fg);
-    border-color: var(--border-strong);
-  }
-  .icon-btn:active { transform: scale(0.97); }
-
-  .icon-btn .badge {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--danger);
-    border: 2px solid var(--bg);
-    opacity: 0;
-    transform: scale(0);
-    transition: opacity 200ms ease, transform 200ms ease;
-  }
-  .icon-btn.has-pending .badge {
-    opacity: 1;
-    transform: scale(1);
-  }
-  .icon-btn.pulse .badge {
-    animation: pulse 1s ease-in-out 6;
-  }
-  @keyframes pulse {
-    0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.7); }
-    50% { transform: scale(1.3); box-shadow: 0 0 0 6px rgba(220, 38, 38, 0); }
-  }
-
-  .icon-btn .spinner {
-    position: absolute;
-    inset: 0;
-    display: none;
-    align-items: center;
-    justify-content: center;
-    background: rgba(11, 14, 20, 0.7);
-    border-radius: 10px;
-  }
-  .icon-btn.loading .spinner { display: flex; }
-  .spinner-ring {
-    width: 14px;
-    height: 14px;
-    border: 2px solid rgba(255,255,255,0.15);
-    border-top-color: var(--fg-muted);
-    border-radius: 50%;
-    animation: spin 700ms linear infinite;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
-
-  /* ---------- FIXED TOP ---------- */
-  .fixed-top {
-    flex-shrink: 0;
-    padding: 0 20px;
-  }
-
-  .filters {
-    display: flex;
-    gap: 6px;
-    padding: 4px;
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    border-radius: 12px;
-    margin-bottom: 20px;
-  }
-
-  .filter-btn {
-    flex: 1;
-    padding: 9px 0;
-    border: none;
-    background: transparent;
-    color: var(--fg-subtle);
-    font-size: 13px;
-    font-weight: 500;
-    border-radius: 9px;
-    transition: background 150ms ease, color 150ms ease;
-    min-height: 36px;
-  }
-  .filter-btn:hover { color: var(--fg); }
-  .filter-btn.active {
-    background: rgba(255, 255, 255, 0.06);
-    color: var(--fg);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
-  }
-
-  .ring-section {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 8px 0 20px;
-    position: relative;
-  }
-
-  .ring-wrap {
-    position: relative;
-    width: 220px;
-    height: 220px;
-  }
-
-  .ring-wrap::before {
-    content: '';
-    position: absolute;
-    inset: -30px;
-    border-radius: 50%;
-    background: radial-gradient(
-      circle at center,
-      rgba(59, 130, 246, 0.18) 0%,
-      rgba(168, 85, 247, 0.10) 35%,
-      rgba(236, 72, 153, 0.06) 60%,
-      transparent 75%
-    );
-    filter: blur(20px);
-    pointer-events: none;
-    z-index: 0;
-  }
-
-  .ring-wrap canvas {
-    position: relative;
-    z-index: 1;
-    width: 100% !important;
-    height: 100% !important;
-    display: block;
-    touch-action: none;
-  }
-
-  .ring-skeleton {
-    position: absolute;
-    inset: 0;
-    display: none;
-    align-items: center;
-    justify-content: center;
-    z-index: 2;
-    pointer-events: none;
-  }
-  .ring-skeleton.show { display: flex; }
-  .ring-skeleton-ring {
-    width: 100%;
-    height: 100%;
-    border-radius: 50%;
-    background:
-      radial-gradient(circle, transparent 62%, rgba(255,255,255,0.04) 62%, rgba(255,255,255,0.04) 74%, transparent 74%);
-    animation: skeletonPulse 1.6s ease-in-out infinite;
-  }
-  @keyframes skeletonPulse {
-    0%, 100% { opacity: 0.6; }
-    50% { opacity: 1; }
-  }
-
-  .ring-center {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    pointer-events: none;
-    text-align: center;
-    z-index: 3;
-  }
-
-  .ring-label {
-    font-size: 11px;
-    font-weight: 500;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--fg-subtle);
-    margin-bottom: 6px;
-  }
-
-  .ring-amount {
-    font-size: 28px;
-    font-weight: 600;
-    letter-spacing: -0.03em;
-    color: var(--fg);
-    font-variant-numeric: tabular-nums;
-  }
-  .ring-amount.skeleton {
-    color: transparent;
-    background: rgba(255,255,255,0.06);
-    border-radius: 6px;
-    width: 90px;
-    height: 30px;
-    animation: skeletonPulse 1.6s ease-in-out infinite;
-  }
-
-  .tooltip {
-    margin-top: 16px;
-    min-height: 40px;
-    padding: 8px 14px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 12px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    opacity: 0;
-    transition: opacity 150ms ease;
-    font-size: 13px;
-    pointer-events: none;
-    max-width: 100%;
-  }
-  .tooltip.visible { opacity: 1; }
-  .tooltip-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
-  .tooltip-name { color: var(--fg-muted); font-weight: 500; }
-  .tooltip-amount {
-    color: var(--fg);
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    margin-left: auto;
-  }
-  .tooltip-percent {
-    color: var(--fg-subtle);
-    font-variant-numeric: tabular-nums;
-    font-size: 12px;
-  }
-
-  /* ---------- TRANSACTION SECTION ---------- */
-  .tx-section {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    padding: 0 20px 20px;
-  }
-
-  .section-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    margin-bottom: 10px;
-    padding: 0 2px;
-    flex-shrink: 0;
-  }
-  .section-title {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--fg);
-  }
-  .section-meta {
-    font-size: 12px;
-    color: var(--fg-subtle);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .tx-scroll {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
-    padding-right: 2px;
-    -webkit-overflow-scrolling: touch;
-  }
-  .tx-scroll::-webkit-scrollbar { width: 0; background: transparent; }
-
-  .tx-list {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding-bottom: 20px;
-  }
-
-  /* ---------- SKELETON ROWS ---------- */
-  .skeleton-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 14px;
-    background: var(--row-bg);
-    border: 1px solid var(--row-border);
-    border-radius: 16px;
-    animation: skeletonPulse 1.6s ease-in-out infinite;
-  }
-  .skeleton-badge {
-    width: 40px;
-    height: 40px;
-    border-radius: 9999px;
-    background: rgba(255, 255, 255, 0.04);
-    flex-shrink: 0;
-  }
-  .skeleton-info {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .skeleton-line {
-    height: 10px;
-    border-radius: 4px;
-    background: rgba(255, 255, 255, 0.04);
-  }
-  .skeleton-line.short { width: 40%; }
-  .skeleton-line.medium { width: 70%; }
-  .skeleton-amount {
-    width: 60px;
-    height: 14px;
-    border-radius: 4px;
-    background: rgba(255, 255, 255, 0.04);
-    flex-shrink: 0;
-  }
-
-  /* ---------- SWIPE ---------- */
-  .tx-swipe {
-    position: relative;
-    border-radius: 16px;
-    overflow: hidden;
-    background: transparent;
-  }
-
-  /* The reveal layers sit behind the row.
-     Each is clipped to only show the swiped portion via clip-path. */
-  .tx-reveal {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    color: #FFFFFF;
-    font-size: 13px;
-    font-weight: 600;
-    letter-spacing: -0.005em;
-    white-space: nowrap;
-    pointer-events: none;
-    will-change: clip-path;
-  }
-
-  /* Swipe right — blue, text anchored LEFT, revealed from left */
-  .tx-reveal-right {
-    background: var(--accent);
-    justify-content: flex-start;
-    padding-left: 20px;
-    clip-path: inset(0 100% 0 0);
-  }
-
-  /* Swipe left — red, text anchored RIGHT, revealed from right */
-  .tx-reveal-left {
-    background: var(--danger);
-    justify-content: flex-end;
-    padding-right: 20px;
-    clip-path: inset(0 0 0 100%);
-  }
-
-  .tx-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 14px;
-    background: var(--row-bg);
-    border: 1px solid var(--row-border);
-    border-radius: 16px;
-    position: relative;
-    z-index: 1;
-    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
-    transform: translate3d(0, 0, 0);
-    touch-action: pan-y;
-    will-change: transform;
-  }
-  .tx-row:active { background: var(--row-press); }
-
-  .tx-badge {
-    width: 40px;
-    height: 40px;
-    border-radius: 9999px;
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-    color: #FFFFFF;
-  }
-  .tx-badge svg {
-    width: 20px;
-    height: 20px;
-    stroke: #FFFFFF;
-    stroke-width: 2;
-    fill: none;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  .tx-badge[data-cat="Food"]          { background: linear-gradient(135deg, #FB923C, #EA580C); }
-  .tx-badge[data-cat="Mart"]          { background: linear-gradient(135deg, #4ADE80, #16A34A); }
-  .tx-badge[data-cat="Groceries"]     { background: linear-gradient(135deg, #2DD4BF, #0D9488); }
-  .tx-badge[data-cat="Entertainment"] { background: linear-gradient(135deg, #C084FC, #9333EA); }
-  .tx-badge[data-cat="Shopping"]      { background: linear-gradient(135deg, #F472B6, #DB2777); }
-  .tx-badge[data-cat="Bills"]         { background: linear-gradient(135deg, #FBBF24, #D97706); }
-  .tx-badge[data-cat="Transfer"]      { background: linear-gradient(135deg, #94A3B8, #475569); }
-  .tx-badge[data-cat="Other"]         { background: linear-gradient(135deg, #60A5FA, #2563EB); }
-  .tx-badge[data-cat="Uncategorized"] { background: linear-gradient(135deg, #6B7280, #374151); }
-
-  .tx-info {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-  }
-
-  .tx-cat {
-    font-size: 14px;
-    font-weight: 500;
-    color: var(--fg);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .tx-time {
-    font-size: 12px;
-    color: var(--fg-muted);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .tx-amt {
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--fg);
-    font-variant-numeric: tabular-nums;
-    flex-shrink: 0;
-  }
-
-  .tx-swipe.removing {
-    animation: collapseRow 220ms ease forwards;
-  }
-  @keyframes collapseRow {
-    to {
-      opacity: 0;
-      transform: translateX(-100%);
-      height: 0;
-      margin: 0;
-    }
-  }
-
-  .empty {
-    padding: 40px 20px;
-    text-align: center;
-    color: var(--fg-subtle);
-    font-size: 14px;
-    background: rgba(255, 255, 255, 0.02);
-    border: 1px dashed rgba(255, 255, 255, 0.06);
-    border-radius: 16px;
-  }
-
-  /* ---------- SHEETS ---------- */
-  .overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.7);
-    display: none;
-    align-items: flex-end;
-    justify-content: center;
-    z-index: 50;
-    backdrop-filter: blur(4px);
-  }
-  .overlay.open { display: flex; }
-
-  .sheet {
-    width: 100%;
-    max-width: 480px;
-    background: #0F131B;
-    border-top-left-radius: 28px;
-    border-top-right-radius: 28px;
-    border-top: 1px solid rgba(255, 255, 255, 0.12);
-    padding: 12px 20px 28px;
-    max-height: 92vh;
-    overflow-y: auto;
-    box-shadow: 0 -20px 60px rgba(0, 0, 0, 0.6);
-    animation: sheetIn 240ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  @keyframes sheetIn {
-    from { transform: translateY(20px); opacity: 0; }
-    to { transform: translateY(0); opacity: 1; }
-  }
-
-  .sheet-handle {
-    width: 40px;
-    height: 4px;
-    border-radius: 2px;
-    background: rgba(255, 255, 255, 0.12);
-    margin: 0 auto 20px;
-  }
-
-  .sheet-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 24px;
-  }
-  .sheet-title {
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--fg);
-  }
-  .sheet-close {
-    width: 32px;
-    height: 32px;
-    border-radius: 10px;
-    background: transparent;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    color: var(--fg-muted);
-    display: grid;
-    place-items: center;
-    font-size: 18px;
-    line-height: 1;
-  }
-
-  .hero-amount {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    padding: 20px 0 28px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-    margin-bottom: 24px;
-  }
-  .hero-amount .prefix {
-    font-size: 28px;
-    font-weight: 500;
-    color: var(--fg-subtle);
-  }
-  .hero-amount input {
-    background: transparent;
-    border: none;
-    outline: none;
-    color: var(--fg);
-    font-size: 48px;
-    font-weight: 600;
-    letter-spacing: -0.04em;
-    font-variant-numeric: tabular-nums;
-    text-align: center;
-    width: 100%;
-    max-width: 260px;
-    font-family: inherit;
-  }
-  .hero-amount input::placeholder { color: #3A3F4A; }
-
-  .field-label {
-    display: block;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--fg-muted);
-    margin-bottom: 10px;
-    letter-spacing: 0.01em;
-    text-transform: uppercase;
-  }
-
-  .cat-chips {
-    display: flex;
-    gap: 8px;
-    overflow-x: auto;
-    padding: 4px 2px 16px;
-    margin: 0 -20px 8px;
-    padding-left: 20px;
-    padding-right: 20px;
-    scrollbar-width: none;
-  }
-  .cat-chips::-webkit-scrollbar { display: none; }
-
-  .cat-chip {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 16px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 9999px;
-    color: var(--fg-muted);
-    font-size: 14px;
-    font-weight: 500;
-    white-space: nowrap;
-    flex-shrink: 0;
-    transition: all 150ms ease;
-    min-height: 44px;
-  }
-  .cat-chip:active { transform: scale(0.96); }
-  .cat-chip.selected { color: var(--fg); border-color: rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.08); }
-  .cat-chip[data-cat="Food"].selected          { background: rgba(249, 115, 22, 0.20); border-color: rgba(249, 115, 22, 0.5); }
-  .cat-chip[data-cat="Mart"].selected          { background: rgba(34, 197, 94, 0.20);  border-color: rgba(34, 197, 94, 0.5); }
-  .cat-chip[data-cat="Groceries"].selected     { background: rgba(20, 184, 166, 0.20); border-color: rgba(20, 184, 166, 0.5); }
-  .cat-chip[data-cat="Entertainment"].selected { background: rgba(168, 85, 247, 0.20); border-color: rgba(168, 85, 247, 0.5); }
-  .cat-chip[data-cat="Shopping"].selected      { background: rgba(236, 72, 153, 0.20); border-color: rgba(236, 72, 153, 0.5); }
-  .cat-chip[data-cat="Bills"].selected         { background: rgba(245, 158, 11, 0.20); border-color: rgba(245, 158, 11, 0.5); }
-  .cat-chip[data-cat="Transfer"].selected      { background: rgba(100, 116, 139, 0.20); border-color: rgba(100, 116, 139, 0.5); }
-  .cat-chip[data-cat="Other"].selected         { background: rgba(59, 130, 246, 0.20); border-color: rgba(59, 130, 246, 0.5); }
-
-  .row-2 {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    margin-bottom: 20px;
-  }
-  .row-2 input {
-    width: 100%;
-    padding: 12px 14px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 12px;
-    color: var(--fg);
-    font-size: 15px;
-    font-family: inherit;
-    min-height: 48px;
-  }
-  .row-2 input:focus { outline: none; border-color: var(--accent); }
-
-  .sheet-actions {
-    display: flex;
-    gap: 10px;
-    margin-top: 8px;
-  }
-  .btn-secondary {
-    padding: 14px 20px;
-    background: transparent;
-    border: none;
-    color: var(--fg-muted);
-    font-size: 15px;
-    font-weight: 500;
-    min-height: 52px;
-    border-radius: 14px;
-  }
-  .btn-secondary:hover { color: var(--fg); }
-  .btn-primary {
-    flex: 1;
-    padding: 14px;
-    background: var(--accent);
-    border: none;
-    border-radius: 14px;
-    color: var(--accent-fg);
-    font-size: 15px;
-    font-weight: 600;
-    min-height: 52px;
-    transition: background 150ms ease;
-  }
-  .btn-primary:hover { background: var(--accent-hover); }
-  .btn-primary:active { transform: scale(0.99); }
-
-  /* ---------- SETTINGS SHEET ---------- */
-  .settings-group { margin-bottom: 28px; }
-  .settings-group-label {
-    font-size: 12px;
-    font-weight: 500;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--fg-subtle);
-    margin-bottom: 10px;
-    padding: 0 2px;
-  }
-  .settings-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 16px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 14px;
-    margin-bottom: 8px;
-    cursor: pointer;
-  }
-  .settings-item-body { flex: 1; min-width: 0; }
-  .settings-item-title {
-    font-size: 14px;
-    font-weight: 500;
-    color: var(--fg);
-    margin-bottom: 3px;
-  }
-  .settings-item-desc {
-    font-size: 12px;
-    color: var(--fg-muted);
-    line-height: 1.4;
-  }
-  .settings-status {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--fg-muted);
-    margin-top: 4px;
-  }
-  .status-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--fg-subtle);
-  }
-  .status-dot.on { background: var(--success); }
-  .status-dot.off { background: var(--danger); }
-
-  .btn-settings {
-    padding: 10px 16px;
-    background: var(--accent);
-    color: var(--accent-fg);
-    border: none;
-    border-radius: 10px;
-    font-size: 13px;
-    font-weight: 600;
-    flex-shrink: 0;
-    min-height: 40px;
-  }
-  .btn-settings:disabled { opacity: 0.5; cursor: not-allowed; }
-  .btn-settings.danger {
-    background: transparent;
-    border: 1px solid rgba(220, 38, 38, 0.35);
-    color: #F87171;
-  }
-  .btn-settings.subtle {
-    background: rgba(255, 255, 255, 0.06);
-    color: var(--fg);
-  }
-  .btn-settings.subtle:hover { background: rgba(255, 255, 255, 0.1); }
-
-  .settings-chevron { color: var(--fg-subtle); flex-shrink: 0; }
-
-  /* ---------- PENDING LIST ---------- */
-  .pending-list {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .pending-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 12px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 14px;
-    color: var(--fg);
-    text-decoration: none;
-  }
-  .pending-main {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    text-decoration: none;
-    color: inherit;
-  }
-  .pending-amt {
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--fg);
-    font-variant-numeric: tabular-nums;
-    flex-shrink: 0;
-  }
-  .pending-info {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .pending-time {
-    font-size: 12px;
-    color: var(--fg-muted);
-    font-variant-numeric: tabular-nums;
-  }
-  .pending-hint {
-    font-size: 12px;
-    color: var(--accent);
-    font-weight: 500;
-  }
-  .pending-x {
-    width: 32px;
-    height: 32px;
-    border-radius: 9999px;
-    background: rgba(220, 38, 38, 0.15);
-    border: 1px solid rgba(220, 38, 38, 0.35);
-    color: #F87171;
-    display: grid;
-    place-items: center;
-    font-size: 16px;
-    line-height: 1;
-    flex-shrink: 0;
-  }
-  .pending-x:active { transform: scale(0.9); }
-
-  /* ---------- TRASH SHEET ---------- */
-  .trash-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 12px;
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    border-radius: 14px;
-    margin-bottom: 8px;
-  }
-  .trash-info {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .trash-amt {
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--fg);
-    font-variant-numeric: tabular-nums;
-  }
-  .trash-time {
-    font-size: 12px;
-    color: var(--fg-muted);
-    font-variant-numeric: tabular-nums;
-  }
-  .trash-cat {
-    font-size: 12px;
-    color: var(--fg-subtle);
-  }
-  .btn-restore {
-    padding: 8px 14px;
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 10px;
-    color: var(--fg);
-    font-size: 13px;
-    font-weight: 600;
-    flex-shrink: 0;
-    min-height: 36px;
-  }
-  .btn-restore:hover { background: rgba(255, 255, 255, 0.1); }
-
-  @media (max-width: 400px) {
-    .ring-wrap { width: 190px; height: 190px; }
-    .ring-amount { font-size: 24px; }
-    .hero-amount input { font-size: 40px; }
-  }
-  .pool-row { display:flex; gap:8px; margin-bottom:12px }
-  .pool-row button, .money-control {
-    flex:1; min-width:0; border:1px solid #ffffff24; border-radius:12px;
-    background:#151c27; color:var(--fg); padding:11px; font:inherit; font-size:14px
-  }
-  .pool-row button[aria-pressed=true] { border-color:#f97316; background:#f9731614 }
-  .pool-row small { display:block; color:var(--fg-muted); margin-top:4px }
-  #moneySettings { font-size:14px; line-height:1.55; margin-bottom:24px }
-  #moneySettings form { display:grid; gap:8px; margin:12px 0 18px }
-  #moneySettings input { width:100%; font-size:16px; margin-top:4px }
-  #moneySettings p, #poolLog { color:var(--fg-muted); font-size:13px }
-  #poolLog { max-height:190px; overflow:auto }
-  #poolLog article { padding:10px 0; border-bottom:1px solid #ffffff18 }
-  #moneySettings [hidden], #manualCategory[hidden], #editCategory[hidden] {display:none}
-  #catChips, #moveCatChips { flex-wrap:wrap }
-  .tx-row { cursor:pointer }
-  @media (max-height:720px) { .ring-wrap {width: min(45vw, 28vh); height:min(45vw,28vh)} }
-</style>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#041424">
+<link rel="manifest" href="/manifest.json">
+<link rel="stylesheet" href="/static/ledger.css">
+<link rel="stylesheet" href="/static/dashboard.css">
+<title>Kharch</title>
+<script src="/static/ledger.js"></script>
 </head>
-<body>
-
-<div class="app" id="app">
-
+<body data-pool="personal">
+<main class="app" id="app">
   <header class="header">
-    <div class="brand">
-      <div class="brand-mark">K</div>
-      <span class="brand-name">Kharch</span>
-    </div>
-
+    <h1>Kharch</h1>
     <div class="header-actions">
       <button class="icon-btn" id="inboxBtn" aria-label="Transactions to review">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1001,52 +40,51 @@
     </div>
   </header>
 
-  <div class="fixed-top">
-    <div class="pool-row" id="poolTabs">
-      <button data-pool="personal" aria-pressed="true">Personal<small id="personalAvailable">Available —</small></button>
-      <button data-pool="household" aria-pressed="false">Household<small id="householdAvailable">Available —</small></button>
-    </div>
-    <div class="filters" role="tablist">
-      <button class="filter-btn active" data-days="7" role="tab">1W</button>
-      <button class="filter-btn" data-days="14" role="tab">2W</button>
-      <button class="filter-btn" data-days="30" role="tab">4W</button>
-      <button class="filter-btn" data-days="90" role="tab">3M</button>
-      <button class="filter-btn" data-days="0" role="tab">All</button>
-    </div>
-
-    <section class="ring-section">
-      <div class="ring-wrap">
-        <div class="ring-skeleton show" id="ringSkeleton">
-          <div class="ring-skeleton-ring"></div>
-        </div>
-        <canvas id="spendingChart"></canvas>
-        <div class="ring-center">
-          <div class="ring-label">Total spent</div>
-          <div class="ring-amount skeleton" id="totalAmount">Rs 0</div>
-        </div>
-      </div>
-      <div class="tooltip" id="tooltip">
-        <span class="tooltip-dot" id="tooltipDot"></span>
-        <span class="tooltip-name" id="tooltipName">—</span>
-        <span class="tooltip-amount" id="tooltipAmount">Rs 0</span>
-        <span class="tooltip-percent" id="tooltipPercent"></span>
-      </div>
-    </section>
+  <div class="segment" id="poolTabs" aria-label="Money pool">
+    <button data-pool="personal" aria-pressed="true">Personal</button>
+    <button data-pool="household" aria-pressed="false">Household</button>
   </div>
-
-  <div class="tx-section">
+  <section id="balance">
+    Available amount
+    <div id="available" aria-live="polite">—</div>
+  </section>
+  <section id="spending">
     <div class="section-head">
-      <span class="section-title">Transactions</span>
-      <span class="section-meta" id="txCount">—</span>
-    </div>
-
-    <div class="tx-scroll">
-      <div class="tx-list" id="transactionList">
+      <h2 id="spendingTitle">Spending</h2>
+      <div id="periods" aria-label="Period">
+        <button class="active" data-days="7" aria-pressed="true">1W</button>
+        <button data-days="14">2W</button>
+        <button data-days="28">4W</button>
+        <button data-days="90">3M</button>
+        <button data-days="0">All</button>
       </div>
     </div>
-  </div>
-
-</div>
+    <div id="totalAmount">—</div>
+    <div id="bars"></div>
+  </section>
+  <section id="funding" hidden>
+    <h2>Household funding</h2>
+    <p>Since setup · independent of the spending period</p>
+    <div id="breakdown"></div>
+    <details id="fundingDetail">
+      <summary>Credits and expenses since setup</summary>
+      <div id="fundingList"></div>
+    </details>
+  </section>
+  <section id="transactions">
+    <div class="section-head">
+      <h2>Recent transactions</h2>
+      <button id="seeTx" aria-label="Open transactions">›</button>
+    </div>
+    <div id="transactionList"></div>
+  </section>
+</main>
+<nav aria-label="Main">
+  <button data-view="home" aria-current="page"><svg viewBox="0 0 24 24"><path d="M3 10l9-8 9 8v11h-6v-7H9v7H3z"/></svg>Home</button>
+  <button data-view="insights"><svg viewBox="0 0 24 24"><path d="M4 20V11M12 20V3M20 20V7"/></svg>Insights</button>
+  <button data-view="transactions"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Transactions</button>
+  <button id="account"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Account</button>
+</nav>
 
 <!-- Add Transaction Sheet -->
 <div class="overlay" id="overlay">
@@ -1071,23 +109,7 @@
         <option value="auto" hidden>By amount</option><option value="">Decide later</option>
       </select>
     </div>
-    <div id="manualCategory">
-    <label class="field-label">Category</label>
-    <div class="cat-chips" id="catChips">
-      <button class="cat-chip selected" data-cat="Food">Food</button>
-      <button class="cat-chip" data-cat="Mart">Mart</button>
-      <button class="cat-chip" data-cat="Groceries">Groceries</button>
-      <button class="cat-chip" data-cat="Entertainment">Entertainment</button>
-      <button class="cat-chip" data-cat="Shopping">Shopping</button>
-      <button class="cat-chip" data-cat="Bills">Bills</button>
-      <button class="cat-chip" data-cat="Transfer">Transfer</button>
-      <button class="cat-chip" data-cat="Rent">Rent</button>
-      <button class="cat-chip" data-cat="Electricity">Electricity</button>
-      <button class="cat-chip" data-cat="Tuition">Tuition</button>
-      <button class="cat-chip" data-cat="Other">Other</button>
-    </div>
-
-    </div>
+    <div id="manualCategory"></div>
     <div class="row-2">
       <div>
         <label class="field-label" for="mDate">Date</label>
@@ -1115,32 +137,13 @@
       <button class="sheet-close" id="moveClose" aria-label="Close">×</button>
     </div>
 
-    <div style="margin-bottom: 8px;">
-      <div style="font-size: 13px; color: var(--fg-muted); margin-bottom: 4px;">Transaction</div>
-      <div style="font-size: 22px; font-weight: 600; color: var(--fg); letter-spacing: -0.02em;" id="moveAmount">Rs 0</div>
-      <div style="font-size: 12px; color: var(--fg-subtle); margin-top: 2px;" id="moveMeta">—</div>
-    </div>
-
-    <button id="switchPool" class="money-control"></button>
-    <div id="editCategory">
-    <label class="field-label" style="margin-top: 20px;">New category</label>
-    <div class="cat-chips" id="moveCatChips">
-      <button class="cat-chip" data-cat="Food">Food</button>
-      <button class="cat-chip" data-cat="Mart">Mart</button>
-      <button class="cat-chip" data-cat="Groceries">Groceries</button>
-      <button class="cat-chip" data-cat="Entertainment">Entertainment</button>
-      <button class="cat-chip" data-cat="Shopping">Shopping</button>
-      <button class="cat-chip" data-cat="Bills">Bills</button>
-      <button class="cat-chip" data-cat="Transfer">Transfer</button>
-      <button class="cat-chip" data-cat="Rent">Rent</button>
-      <button class="cat-chip" data-cat="Electricity">Electricity</button>
-      <button class="cat-chip" data-cat="Tuition">Tuition</button>
-      <button class="cat-chip" data-cat="Other">Other</button>
-    </div>
-
-    </div>
+    <div id="moveAmount"></div>
+    <div id="moveMeta"></div>
+    <button id="switchPool"></button>
+    <div id="editCategory"></div>
     <div class="sheet-actions">
-      <button class="btn-secondary" id="moveCancel">Cancel</button>
+      <button class="btn-secondary" id="moveCancel">Close</button>
+      <button class="btn-primary" id="saveEdit">Save expense</button>
     </div>
   </div>
 </div>
@@ -1180,7 +183,11 @@
         <strong id="poolSummary"></strong>
         <p>Unassigned entries stay out of both pools until reviewed.</p>
         <form id="move">
-          <label>From Household (Rs)<input class="money-control" required name="amount" min=".01" step=".01" type="number" inputmode="decimal"></label>
+          <label>Direction<select name="source" id="source">
+            <option value="household">Household → Personal</option>
+            <option value="personal">Personal → Household</option>
+          </select></label>
+          <label>Amount (Rs)<input class="money-control" required name="amount" min=".01" step=".01" type="number" inputmode="decimal"></label>
           <button class="btn-primary">Move to Personal</button>
         </form>
         <details><summary>Correct an available amount</summary>
@@ -1257,25 +264,26 @@
 </div>
 
 <script>
-const COLORS = ['#F97316', '#22C55E', '#14B8A6', '#A855F7', '#EC4899', '#F59E0B', '#64748B', '#3B82F6'];
-let chart = null;
+const CATEGORIES = __CATEGORIES__;
 let currentDays = 7;
 let activePool = 'personal';
 const el = id => document.getElementById(id);
 const otherPool = pool => pool === 'personal' ? 'household' : 'personal';
 const titleCase = word => word[0].toUpperCase() + word.slice(1);
 
-el('poolTabs').onclick = e => {
-  const tab = e.target.closest('button');
-  if (!tab || tab.dataset.pool === activePool) return;
-  activePool = tab.dataset.pool;
-  for (const button of el('poolTabs').children) {
-    button.setAttribute('aria-pressed', button === tab);
-  }
-  hideTooltip();
-  loadAll(currentDays);
-};
+function syncDirection() {
+  el('move').querySelector('button').textContent = 'Move to ' + titleCase(otherPool(el('source').value));
+}
+el('source').onchange = syncDirection;
+el('move').onreset = () => queueMicrotask(syncDirection);
+syncDirection();
 
+let balances;
+function renderAvailable() {
+  const value = el('available');
+  value.classList.toggle('setup', balances === null);
+  value.textContent = balances ? fmtRs(balances[activePool]) : balances === null ? 'Set in Settings' : '—';
+}
 let balanceRequest = 0;
 async function loadPools(action) {
   const serial = ++balanceRequest;
@@ -1287,9 +295,9 @@ async function loadPools(action) {
     if (!res.ok) throw Error(error || 'Could not update balances.');
     if (serial !== balanceRequest) return;
     el('poolStatus').textContent = '';
-    for (const pool of ['personal','household']) {
-      el(pool+'Available').textContent = available ? 'Available ' + fmtRs(available[pool]) : 'Set in Settings';
-    }
+    balances = available;
+    renderAvailable();
+    if (action) loadFunding();
     el('snapshot').hidden = !!available;
     el('poolActions').hidden = !available;
     if (!available) return;
@@ -1308,7 +316,9 @@ async function loadPools(action) {
         undo.className = 'cat-chip';
         undo.textContent = 'Reverse move';
         undo.onclick = async () => {
-          if (!confirm('Return ' + fmtRs(item.personal) + ' to Household?')) return;
+          const destination = Number(item.personal) > 0 ? 'Household' : 'Personal';
+          const amount = String(item.personal).replace(/^-/, '');
+          if (!confirm('Return ' + fmtRs(amount) + ' to ' + destination + '?')) return;
           undo.disabled = true;
           await loadPools({kind:'reversal', id:item.id});
           undo.disabled = false;
@@ -1322,7 +332,7 @@ async function loadPools(action) {
   } catch (err) {
     el('poolStatus').textContent = err.message;
     if (action) alert(err.message);
-    else for (const pool of ['personal','household']) el(pool+'Available').textContent = 'Unavailable';
+    else { balances = undefined; renderAvailable(); }
     return false;
   }
 }
@@ -1333,30 +343,19 @@ for (const form of document.querySelectorAll('#moneySettings form')) {
     if (form.id === 'snapshot' && !confirm('Set the starting amounts now? Existing entries will stay in history only.')) return;
     const button = form.querySelector('button');
     button.disabled = true;
-    if (await loadPools({kind:form.id, ...Object.fromEntries(new FormData(form))})) form.reset();
+    if (await loadPools({kind:form.id, ...Object.fromEntries(new FormData(form))})) {
+      form.reset();
+      syncDirection();
+    }
     button.disabled = false;
   };
 }
 let pendingCount = 0;
 
-const CAT_ICON = {
-  Food:          '<svg viewBox="0 0 24 24"><path d="M4 3v7a3 3 0 0 0 3 3v8"/><path d="M7 3v7"/><path d="M10 3v7"/><path d="M17 3c-1.5 2-2 4-2 7 0 2 1 3 2 3v8"/></svg>',
-  Mart:          '<svg viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>',
-  Groceries:     '<svg viewBox="0 0 24 24"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/></svg>',
-  Entertainment: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>',
-  Shopping:      '<svg viewBox="0 0 24 24"><path d="M20.59 13.41 12 22l-9-9V4a1 1 0 0 1 1-1h9z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>',
-  Bills:         '<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16l3-2 3 2 3-2 3 2 3-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6"/><path d="M9 17h6"/></svg>',
-  Transfer:      '<svg viewBox="0 0 24 24"><path d="M7 7h11l-3-3"/><path d="M17 17H6l3 3"/></svg>',
-  Other:         '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
-  Uncategorized: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="6" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
-};
-
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/service-worker.js').catch(e => console.log(e));
 }
 
-function fmtRs(n) { return 'Rs ' + Number(n || 0).toLocaleString(); }
-function iconFor(cat) { return CAT_ICON[cat] || CAT_ICON.Other; }
 function fmtWhen(dateStr, timeStr) {
   try {
     const [y, m, d] = dateStr.split('-').map(Number);
@@ -1374,137 +373,187 @@ function fmtWhen(dateStr, timeStr) {
 }
 function haptic() { if (navigator.vibrate) navigator.vibrate(10); }
 
-/* ---------- CHART ---------- */
-const tooltipEl = document.getElementById('tooltip');
-const tooltipDot = document.getElementById('tooltipDot');
-const tooltipName = document.getElementById('tooltipName');
-const tooltipAmount = document.getElementById('tooltipAmount');
-const tooltipPercent = document.getElementById('tooltipPercent');
-let activeIndex = null;
-
-function showTooltip(index) {
-  if (!chart) return;
-  const label = chart.data.labels[index];
-  const value = chart.data.datasets[0].data[index];
-  const total = chart.data.datasets[0].data.reduce((a, b) => a + b, 0);
-  const pct = total > 0 ? ((value / total) * 100).toFixed(1) : '0';
-  tooltipDot.style.background = COLORS[index % COLORS.length];
-  tooltipName.textContent = label;
-  tooltipAmount.textContent = fmtRs(value);
-  tooltipPercent.textContent = pct + '%';
-  tooltipEl.classList.add('visible');
-  activeIndex = index;
-}
-function hideTooltip() { tooltipEl.classList.remove('visible'); activeIndex = null; }
-function toggleTooltip(index) { if (activeIndex === index) hideTooltip(); else showTooltip(index); }
-
-async function loadChart(days) {
-  const ringSkeleton = document.getElementById('ringSkeleton');
-  const totalEl = document.getElementById('totalAmount');
-  try {
-    const pool = activePool;
-    const res = await fetch(`/api/spending?days=${days}&bucket=${pool}`);
-    const data = await res.json();
-    if (pool !== activePool || days !== currentDays) return;
-    totalEl.classList.remove('skeleton');
-    totalEl.textContent = fmtRs(data.total);
-    ringSkeleton.classList.remove('show');
-
-    const ctx = document.getElementById('spendingChart').getContext('2d');
-    if (chart) {
-      chart.data.labels = data.labels;
-      chart.data.datasets[0].data = data.values;
-      chart.data.datasets[0].backgroundColor = data.labels.map((_, i) => COLORS[i % COLORS.length]);
-      chart.update();
-    } else {
-      chart = new Chart(ctx, {
-        type: 'doughnut',
-        data: {
-          labels: data.labels,
-          datasets: [{
-            data: data.values,
-            backgroundColor: data.labels.map((_, i) => COLORS[i % COLORS.length]),
-            borderColor: '#0B0E14',
-            borderWidth: 3,
-            hoverOffset: 8
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: true,
-          cutout: '74%',
-          plugins: { legend: { display: false }, tooltip: { enabled: false } },
-          onClick: (evt, els) => {
-            if (els.length > 0) toggleTooltip(els[0].index);
-            else hideTooltip();
-          }
-        }
-      });
-    }
-  } catch (err) {
-    console.error(err);
-    totalEl.classList.remove('skeleton');
-    totalEl.textContent = 'Error';
-    ringSkeleton.classList.remove('show');
-  }
-}
-
-/* ---------- SKELETONS ---------- */
-function skeletonRow() {
-  return `
-    <div class="skeleton-row">
-      <div class="skeleton-badge"></div>
-      <div class="skeleton-info">
-        <div class="skeleton-line short"></div>
-        <div class="skeleton-line medium"></div>
-      </div>
-      <div class="skeleton-amount"></div>
-    </div>
-  `;
-}
-function renderSkeletons(count = 4) { return Array(count).fill(skeletonRow()).join(''); }
-
-/* ---------- TRANSACTIONS ---------- */
 let currentTx = [];
+let fundingTx = [];
+let view = 'home';
+let reportVersion = 0;
+let fundingVersion = 0;
+
+function escapeText(value) {
+  const node = document.createElement('span');
+  node.textContent = value;
+  return node.innerHTML;
+}
+
+function iconFor(t) {
+  const paths = {
+    Food:'M3 3v6a3 3 0 0 0 6 0V3M6 3v18M19 3v18M19 3q-6 3-5 11h5',
+    Shopping:'M3 8h18l-1 13H4zM8 10V6a4 4 0 1 1 8 0v4',
+    Groceries:'M2 4h3l3 12h11l3-9H6M10 20h.5M18 20h.5',
+    Entertainment:'M4 4h16v16H4zM10 8l6 4-6 4z',
+    Fuel:'M4 21V4h11v17M2 21h15M4 10h11M15 13h2v4a2 2 0 0 0 4 0V9l-3-4',
+    Electricity:'M14 2L3 14h8l-1 8 11-12h-8z',
+    'Rent / Maintenance':'M2 11l10-9 10 9M5 9v12h14V9M10 21v-7h4v7',
+    'School Fees':'M2 9l10-5 10 5-10 5zM6 12v5q6 5 12 0v-5M22 9v7',
+    Transfer:'M4 8h16l-4-4M20 16H4l4 4',
+    Credit:'M19 5L5 19M5 7v12h12'
+  };
+  const path = paths[t.direction === 'credit' ? 'Credit' : t.category] || 'M5 3h14v18l-4-2-3 2-3-2-4 2zM9 8h6M9 13h4';
+  return '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>';
+}
 
 function renderTxRow(t) {
-  const cat = t.direction === 'credit' ? 'Credit' : t.category || 'Uncategorized';
-  return `
-    <div class="tx-swipe" data-id="${t.id}">
-      <div class="tx-reveal tx-reveal-right">Swipe right to edit</div>
-      <div class="tx-reveal tx-reveal-left">Swipe left to delete</div>
-      <div class="tx-row" data-id="${t.id}">
-        <div class="tx-badge" data-cat="${cat}">${iconFor(cat)}</div>
-        <div class="tx-info">
-          <div class="tx-cat">${cat}</div>
-          <div class="tx-time">${fmtWhen(t.date, t.time)}</div>
-        </div>
-        <div class="tx-amt">${t.direction === "credit" ? "+" : ""}${fmtRs(t.amount)}</div>
-      </div>
-    </div>
-  `;
+  const credit = t.direction === 'credit';
+  const detail = t.description && ['Other','Others'].includes(t.category) ? 'Others · ' : '';
+  return `<div class="tx-swipe" data-id="${t.id}">
+    <div class="tx-reveal tx-reveal-right">Edit</div>
+    <div class="tx-reveal tx-reveal-left">Trash</div>
+    <button class="tx-row">
+      <span class="tx-badge">${iconFor(t)}</span>
+      <span class="tx-info">${escapeText(txName(t))}<small>${detail}${escapeText(fmtWhen(t.date,t.time))}</small></span>
+      <span class="tx-amt ${credit ? 'credit' : ''}">${credit ? '+' : '−'} ${fmtRs(t.amount)}</span>
+    </button>
+  </div>`;
 }
 
-async function loadTransactions(days, showSkeleton = true) {
-  const list = document.getElementById('transactionList');
-  if (showSkeleton) list.innerHTML = renderSkeletons(4);
+function renderList(container, rows) {
+  container.innerHTML = rows.map(renderTxRow).join('') || '<div class="empty">No transactions in this period.</div>';
+  container.querySelectorAll('.tx-swipe').forEach(attachSwipe);
+}
+
+function renderBars(report) {
+  const bars = el('bars');
+  el('totalAmount').textContent = fmtRs(report.exact_total);
+  const expanded = new Set([...bars.querySelectorAll('[aria-expanded=true]')].map(b => b.dataset.label));
+  bars.replaceChildren();
+  if (!report.total) {
+    bars.innerHTML = '<div class="empty">No spending in this period.</div>';
+    return;
+  }
+  report.labels.forEach((category, i) => {
+    const share = report.values[i] * 100 / report.total;
+    const percent = share > 0 && share < .1 ? '<0.1' : Number(share.toFixed(1));
+    const row = document.createElement('button');
+    row.className = 'bar';
+    row.dataset.label = category;
+    row.innerHTML = '<span></span><span class="track"><i></i></span><span></span><small></small>';
+    row.firstElementChild.textContent = category;
+    const fill = row.querySelector('i');
+    fill.style.width = share + '%';
+    fill.style.opacity = Math.max(.5, 1 - i*.13);
+    row.children[2].textContent = percent + '%';
+    const amount = row.lastElementChild;
+    amount.textContent = fmtRs(report.exact_values[i]);
+    function expand(open) {
+      row.setAttribute('aria-expanded',open);
+      amount.hidden = !open;
+    }
+    expand(view === 'insights' || expanded.has(category));
+    row.onclick = () => expand(amount.hidden);
+    bars.append(row);
+  });
+}
+
+async function loadReport(clear = false) {
+  const version = ++reportVersion;
+  const query = '?days=' + currentDays + '&bucket=' + activePool;
+  if (clear) {
+    currentTx = [];
+    el('totalAmount').textContent = '—';
+    el('bars').replaceChildren();
+    el('transactionList').textContent = 'Loading…';
+  }
   try {
-    const pool = activePool;
-    const res = await fetch(`/api/transactions?days=${days}&bucket=${pool}`);
-    const tx = await res.json();
-    if (pool !== activePool || days !== currentDays) return;
-    currentTx = tx;
-    document.getElementById('txCount').textContent = tx.length + (tx.length === 1 ? ' entry' : ' entries');
-    if (!tx || tx.length === 0) {
-      list.innerHTML = '<div class="empty">No transactions yet</div>';
+    const [report, rows] = await Promise.all([
+      requestJSON('/api/spending' + query), requestJSON('/api/transactions' + query)
+    ]);
+    if (version !== reportVersion) return;
+    currentTx = rows;
+    el('bars').classList.toggle('enter',clear);
+    renderBars(report);
+    renderList(el('transactionList'), rows);
+  } catch (err) {
+    if (version !== reportVersion) return;
+    el('totalAmount').textContent = '—';
+    el('bars').textContent = 'Could not load spending.';
+    el('transactionList').textContent = 'Could not load transactions.';
+  }
+}
+
+async function loadFunding() {
+  const version = ++fundingVersion;
+  if (view !== 'insights' || activePool !== 'household') return;
+  try {
+    const {summary, transactions} = await requestJSON('/api/household');
+    if (version !== fundingVersion) return;
+    el('fundingDetail').hidden = !summary;
+    if (!summary) {
+      el('breakdown').textContent = 'Set starting amounts in Account to see funding.';
       return;
     }
-    list.innerHTML = tx.map(renderTxRow).join('');
-    list.querySelectorAll('.tx-swipe').forEach(swipe => attachSwipe(swipe));
-  } catch (err) {
-    console.error(err);
-    list.innerHTML = '<div class="empty">Could not load</div>';
+    const items = [
+      ['opening','Starting allocation'], ['credits','Later credits'], ['funding','Total funding'],
+      ['spent','Expenses'], ['incoming','Moved in'], ['outgoing','Moved out'],
+      ['adjustments','Corrections'], ['available','Remaining']
+    ];
+    el('breakdown').innerHTML = items.map(([key,label]) =>
+      `<div class="funding-line ${['funding','available'].includes(key) ? 'key' : ''}">
+        <span>${label}</span><strong>${key==='spent' && Number(summary.spent) ? '− ' : ''}${fmtRs(summary[key])}</strong></div>`
+    ).join('');
+    fundingTx = transactions;
+    renderList(el('fundingList'), transactions);
+  } catch {
+    if (version !== fundingVersion) return;
+    el('breakdown').textContent = 'Could not load Household funding.';
+    el('fundingDetail').hidden = true;
   }
+}
+
+function updateView() {
+  const listOnly = view === 'transactions';
+  el('balance').hidden = listOnly;
+  el('spendingTitle').textContent = listOnly ? 'Transactions' : 'Spending';
+  el('totalAmount').hidden = el('bars').hidden = listOnly;
+  el('transactions').hidden = view === 'insights';
+  el('transactions').querySelector('.section-head').hidden = listOnly;
+  el('funding').hidden = !(activePool === 'household' && view === 'insights');
+  document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-current', b.dataset.view === view ? 'page' : 'false'));
+  window.scrollTo(0,0);
+  renderAvailable();
+  loadReport(true);
+  loadFunding();
+}
+
+el('poolTabs').onclick = event => {
+  const tab = event.target.closest('button');
+  if (!tab || tab.dataset.pool === activePool) return;
+  activePool = tab.dataset.pool;
+  setTheme(activePool);
+  for (const button of el('poolTabs').children) button.setAttribute('aria-pressed', button === tab);
+  updateView();
+  for (const id of ['balance','spending','transactions']) {
+    const section = el(id);
+    section.classList.add('changed');
+    setTimeout(() => section.classList.remove('changed'), 230);
+  }
+};
+document.querySelectorAll('[data-days]').forEach(button => button.onclick = () => {
+  currentDays = Number(button.dataset.days);
+  for (const b of el('periods').children) {
+    b.classList.toggle('active',b === button);
+    b.setAttribute('aria-pressed',b === button);
+  }
+  loadReport(true);
+});
+document.querySelectorAll('[data-view]').forEach(button => button.onclick = () => {
+  view = button.dataset.view;
+  updateView();
+});
+el('seeTx').onclick = () => document.querySelector('[data-view=transactions]').click();
+el('account').onclick = () => el('settingsBtn').click();
+
+async function loadAll(clear = true) {
+  await Promise.all([loadReport(clear), loadPools(), refreshPending(), loadFunding()]);
 }
 
 /* ---------- SWIPE (clip-path reveal) ---------- */
@@ -1571,6 +620,7 @@ function attachSwipe(swipeEl) {
   };
 
   const move = (e) => {
+    if (e.type === "mousemove" && !e.buttons) return;
     const t = e.touches ? e.touches[0] : e;
     const dx = t.clientX - startX;
     const dy = t.clientY - startY;
@@ -1620,7 +670,7 @@ function attachSwipe(swipeEl) {
     rowEl.style.transition = '';
     rowEl.style.transform = 'translate3d(0,0,0)';
     resetReveal();
-    currentX = 0;
+    currentDx = 0;
     dragging = false;
     openSwipe = null;
     if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
@@ -1649,7 +699,7 @@ function confirmDeleteSwipe(id) {
   fetch(`/api/transaction/${id}`, {method:'DELETE'})
     .then(res => { if (!res.ok) throw Error(); })
     .catch(() => alert('Failed to remove'))
-    .finally(() => loadAll(currentDays, false));
+    .finally(() => loadAll(false));
 }
 
 /* ---------- MOVE SHEET ---------- */
@@ -1657,88 +707,53 @@ const moveOverlay = document.getElementById('moveOverlay');
 let moveTxId = null;
 
 function openMoveSheet(id) {
-  const tx = currentTx.find(t => String(t.id) === String(id));
+  const tx = [...currentTx, ...fundingTx].find(t => String(t.id) === String(id));
   if (!tx) return;
   moveTxId = id;
-  el('editCategory').hidden = tx.direction === 'credit';
+  const credit = tx.direction === 'credit';
   const target = otherPool(tx.bucket);
-  el('switchPool').textContent = 'Change pool to ' + titleCase(target);
-  el('switchPool').onclick = async () => {
+  el('moveAmount').textContent = fmtRs(tx.amount);
+  el('moveMeta').textContent = [titleCase(tx.bucket), txName(tx), fmtWhen(tx.date,tx.time)].join(' · ');
+  el('saveEdit').hidden = credit;
+  expensePicker(el('editCategory'), credit ? null : tx.bucket, tx.category, tx.description);
+  const change = el('switchPool');
+  change.textContent = 'Change pool to ' + titleCase(target);
+  change.onclick = async () => {
+    if (!credit && !['Other','Others'].includes(tx.category) &&
+        !confirm('Switch this expense to ' + titleCase(target) + '? Choose its new category next.')) return;
+    moveOverlay.inert = true;
     try {
-      const res = await fetch('/api/bucket', {
-        method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({transaction_id:id, bucket:target})
-      });
-      if (!res.ok) throw Error();
+      const updated = await requestJSON('/api/bucket', {transaction_id:id, bucket:target});
       closeMoveSheet();
-      loadAll(currentDays);
-    } catch { alert('Could not change pool.'); }
+      if (!credit && !updated.category) {
+        location.assign('/categorize?id=' + id);
+      } else await loadAll();
+    } catch (err) { alert(err.message); }
+    finally { moveOverlay.inert = false; }
   };
-  document.getElementById('moveAmount').textContent = fmtRs(tx.amount);
-  document.getElementById('moveMeta').textContent = titleCase(tx.direction) + ' · ' + titleCase(tx.bucket) + ' · ' + fmtWhen(tx.date, tx.time);
-  document.querySelectorAll('#moveCatChips .cat-chip').forEach(c => {
-    c.classList.toggle('selected', c.dataset.cat === (tx.category || ''));
-  });
   moveOverlay.classList.add('open');
 }
+el('saveEdit').onclick = async () => {
+  try {
+    const expense = readExpense(el('editCategory'));
+    moveOverlay.inert = true;
+    await requestJSON('/api/update_category', {transaction_id:moveTxId,...expense});
+    closeMoveSheet();
+    await loadAll(false);
+  } catch (error) { alert(error.message); }
+  finally { moveOverlay.inert = false; }
+};
 function closeMoveSheet() { moveOverlay.classList.remove('open'); moveTxId = null; }
 document.getElementById('moveClose').addEventListener('click', closeMoveSheet);
 document.getElementById('moveCancel').addEventListener('click', closeMoveSheet);
 moveOverlay.addEventListener('click', (e) => { if (e.target === moveOverlay) closeMoveSheet(); });
-
-document.querySelectorAll('#moveCatChips .cat-chip').forEach(chip => {
-  chip.addEventListener('click', () => {
-    const newCat = chip.dataset.cat;
-    const id = moveTxId;
-    if (!id) return;
-
-    const tx = currentTx.find(t => String(t.id) === String(id));
-    if (tx) tx.category = newCat;
-    const row = document.querySelector(`.tx-swipe[data-id="${id}"]`);
-    if (row) {
-      const badge = row.querySelector('.tx-badge');
-      const catEl = row.querySelector('.tx-cat');
-      badge.dataset.cat = newCat;
-      badge.innerHTML = iconFor(newCat);
-      catEl.textContent = newCat;
-    }
-    closeMoveSheet();
-
-    fetch('/api/update_category', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ transaction_id: id, category: newCat })
-    }).then(res => {
-      if (!res.ok) throw new Error('failed');
-      loadChart(currentDays);
-      refreshPending();
-    }).catch(() => {
-      alert('Failed to save category change');
-      loadAll(currentDays, false);
-    });
-  });
-});
-
-/* ---------- LOAD ---------- */
-async function loadAll(days, showSkeleton = true) {
-  currentDays = days;
-  await Promise.all([loadChart(days), loadTransactions(days, showSkeleton), loadPools(), refreshPending()]);
-}
-
-document.querySelectorAll('.filter-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    loadAll(parseInt(btn.dataset.days, 10), false);
-  });
-});
 
 /* ---------- ADD SHEET ---------- */
 const overlay = document.getElementById('overlay');
 function syncManual() {
   const credit = el('mDirection').value === 'credit';
   el('mPool').querySelector('[value="auto"]').hidden = !credit;
-  el('manualCategory').hidden = credit || !el('mPool').value;
+  expensePicker(el('manualCategory'), credit ? null : el('mPool').value);
 }
 el('mPool').onchange = syncManual;
 el('mDirection').onchange = () => {
@@ -1763,17 +778,11 @@ document.getElementById('sheetClose').addEventListener('click', closeSheet);
 document.getElementById('sheetCancel').addEventListener('click', closeSheet);
 overlay.addEventListener('click', (e) => { if (e.target === overlay) closeSheet(); });
 
-document.querySelectorAll('#catChips .cat-chip').forEach(chip => {
-  chip.addEventListener('click', () => {
-    document.querySelectorAll('#catChips .cat-chip').forEach(c => c.classList.remove('selected'));
-    chip.classList.add('selected');
-  });
-});
-
 document.getElementById('sheetSave').addEventListener('click', async () => {
   const amount = document.getElementById('mAmount').value;
-  const sel = document.querySelector('#catChips .cat-chip.selected');
-  const category = sel ? sel.dataset.cat : 'Other';
+  let expense;
+  try { expense = readExpense(el('manualCategory')); }
+  catch (error) { alert(error.message); return; }
   const date = document.getElementById('mDate').value;
   const time = document.getElementById('mTime').value;
   if (!amount || !date || !time) { alert('Please fill in amount, date and time.'); return; }
@@ -1783,12 +792,12 @@ document.getElementById('sheetSave').addEventListener('click', async () => {
     const res = await fetch('/api/add_transaction', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ amount, category, date, time, direction:el('mDirection').value, bucket:el('mPool').value || null })
+      body: JSON.stringify({ amount, ...expense, date, time, direction:el('mDirection').value, bucket:el('mPool').value || null })
     });
     const data = await res.json();
     if (data.success) {
       closeSheet();
-      await loadAll(currentDays, false);
+      await loadAll(false);
       if (!data.bucket) alert('Saved to inbox for pool review.');
       else if (data.bucket !== activePool) alert('Saved in ' + titleCase(data.bucket));
     }
@@ -1822,7 +831,7 @@ async function refreshPending() {
 
 async function loadPendingList() {
   const list = document.getElementById('pendingList');
-  list.innerHTML = renderSkeletons(3);
+  list.textContent = 'Loading…';
   try {
     const res = await fetch('/api/pending');
     const pending = await res.json();
@@ -1855,7 +864,7 @@ async function loadPendingList() {
           .then(res => {
             if (!res.ok) throw new Error('failed');
             if (row) row.remove();
-            loadAll(currentDays, false);
+            loadAll(false);
           })
           .catch(() => {
             alert('Failed to remove');
@@ -1985,7 +994,7 @@ const trashOverlay = document.getElementById('trashOverlay');
 const trashList = document.getElementById('trashList');
 
 async function loadTrash() {
-  trashList.innerHTML = renderSkeletons(3);
+  trashList.textContent = 'Loading…';
   try {
     const res = await fetch('/api/deleted');
     const items = await res.json();
@@ -1997,8 +1006,8 @@ async function loadTrash() {
       <div class="trash-row" data-id="${t.id}">
         <div class="trash-info">
           <div class="trash-amt">Rs ${Number(t.amount).toLocaleString()}</div>
-          <div class="trash-time">${fmtWhen(t.date, t.time)}</div>
-          <div class="trash-cat">${t.direction === 'credit' ? 'Credit' : t.category || 'Debit'} · ${t.bucket || 'Pending'}</div>
+          <div class="trash-time">${escapeText(fmtWhen(t.date, t.time))}</div>
+          <div class="trash-cat">${escapeText(txName(t))} · ${t.bucket || 'Pending'}</div>
         </div>
         <button class="btn-restore" data-id="${t.id}">Restore</button>
       </div>
@@ -2009,7 +1018,7 @@ async function loadTrash() {
         btn.disabled = true;
         btn.textContent = 'Restoring…';
         fetch(`/api/restore/${id}`, { method: 'POST' })
-          .then(res => { if (!res.ok) throw new Error('failed'); loadTrash(); loadAll(currentDays, false); })
+          .then(res => { if (!res.ok) throw new Error('failed'); loadTrash(); loadAll(false); })
           .catch(() => { alert('Failed to restore'); btn.disabled = false; btn.textContent = 'Restore'; });
       });
     });
@@ -2024,12 +1033,12 @@ document.getElementById('trashClose').addEventListener('click', () => trashOverl
 trashOverlay.addEventListener('click', (e) => { if (e.target === trashOverlay) trashOverlay.classList.remove('open'); });
 
 /* ---------- INIT ---------- */
-document.getElementById('transactionList').innerHTML = renderSkeletons(4);
-loadAll(7, true);
-window.addEventListener('pageshow', event => { if (event.persisted) loadAll(currentDays); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) loadAll(currentDays, false); });
+
+loadAll();
+window.addEventListener('pageshow', event => { if (event.persisted) loadAll(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) loadAll(false); });
 setInterval(() => {
-  if (!document.hidden && !document.querySelector('.overlay.open') && !openSwipe) loadAll(currentDays, false);
+  if (!document.hidden && !document.querySelector('.overlay.open') && !openSwipe) loadAll(false);
 }, 30000);
 updatePushStatus();
 </script>

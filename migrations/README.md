@@ -23,11 +23,16 @@ FROM pg_constraint WHERE conrelid IN
    and creates the exact amount, snapshot flag and event ledger.
    Review any unexpected check names or definitions instead of bypassing
    the guard. Both scripts use transactions and a five-second lock timeout.
-3. Recheck both schemas, row counts, categories and original REAL bytes.
+3. Apply `003_expense_details.sql` after 002 and before deploying the ledger UI.
+   On installations already running 001 and 002, only 003 is needed.
+   It adds nullable description fields and a nullable original_created_at
+   timestamp for new trash entries. It does not rewrite historical data.
+   Rows already in trash without a saved creation time use the restore time.
+4. Recheck both schemas, row counts, categories and original REAL bytes.
    Deploy the matching code, verify reads and resume writes. Do not run old
    writers after this point. They cannot populate the new accounting fields.
    Empty database startup creates the final schema directly.
-4. In Settings, enter the current bank amount and Household share once.
+5. In Settings, enter the current bank amount and Household share once.
    Confirm all SMS up to that point have arrived and the bank value is current.
 
 ## Accounting boundary
