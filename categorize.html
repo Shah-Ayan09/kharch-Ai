@@ -230,9 +230,14 @@
       <div class="meta" id="meta">—</div>
     </div>
 
-    <div class="prompt">What category?</div>
+    <div class="prompt" id="poolPrompt">Choose a pool</div>
+    <div class="grid" id="choices">
+      <button class="cat" data-bucket="personal">Personal</button>
+      <button class="cat" data-bucket="household">Household</button>
+    </div>
+    <div class="prompt hidden" id="categoryPrompt">What category?</div>
 
-    <div class="grid" id="catGrid"></div>
+    <div class="grid hidden" id="catGrid"></div>
 
     <button class="delete-btn" id="deleteBtn">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -271,7 +276,7 @@
     Other:         '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'
   };
 
-  const CATEGORIES = ['Food', 'Mart', 'Groceries', 'Entertainment', 'Shopping', 'Bills', 'Transfer', 'Other'];
+  const CATEGORIES = ['Food', 'Mart', 'Groceries', 'Entertainment', 'Shopping', 'Bills', 'Transfer', 'Rent', 'Electricity', 'Tuition', 'Other'];
 
   const params = new URLSearchParams(location.search);
   const txId = params.get('id');
@@ -280,10 +285,40 @@
   const grid = document.getElementById('catGrid');
   grid.innerHTML = CATEGORIES.map(cat => `
     <button class="cat" data-cat="${cat}">
-      <span class="cat-icon" data-cat="${cat}">${CAT_ICON[cat]}</span>
+      <span class="cat-icon" data-cat="${cat}">${CAT_ICON[cat] || CAT_ICON.Bills}</span>
       ${cat}
     </button>
   `).join('');
+
+  let transaction;
+  const choices = document.querySelectorAll('#choices button');
+  function renderChoices() {
+    const {direction, bucket} = transaction;
+    document.getElementById('poolPrompt').textContent = bucket ? 'Assigned to ' + bucket + ' · tap to change' : 'Choose a pool';
+    choices.forEach(b => b.classList.toggle('selected', b.dataset.bucket === bucket));
+    const hide = direction === 'credit' || !bucket;
+    grid.classList.toggle('hidden', hide);
+    document.getElementById('categoryPrompt').classList.toggle('hidden', hide);
+  }
+
+  choices.forEach(btn => btn.onclick = async () => {
+    choices.forEach(b => b.disabled = true);
+    grid.inert = true;
+    try {
+      const bucket = btn.dataset.bucket;
+      const response = await fetch('/api/bucket', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({transaction_id:txId, bucket})
+      });
+      if (!response.ok) throw Error();
+      transaction.bucket = bucket;
+      renderChoices();
+      if (transaction.direction === 'credit' || transaction.category) {
+        showSuccess('Saved', 'Assigned to ' + bucket, false);
+      }
+    } catch { alert('Could not save pool.'); }
+    finally { choices.forEach(b => b.disabled = false); grid.inert = false; }
+  });
 
   async function load() {
     if (!txId) {
@@ -297,6 +332,9 @@
         document.getElementById('loading').textContent = 'Transaction not found';
         return;
       }
+      transaction = tx;
+      document.querySelector('.header .label').textContent = tx.direction;
+      renderChoices();
       document.getElementById('amount').textContent = 'Rs ' + Number(tx.amount).toLocaleString();
       document.getElementById('meta').textContent = `${tx.date} · ${tx.time}`;
       document.getElementById('loading').classList.add('hidden');
@@ -307,20 +345,21 @@
   }
 
   /* Wire up category buttons */
-  document.querySelectorAll('.cat').forEach(btn => {
+  grid.querySelectorAll('.cat').forEach(btn => {
     btn.addEventListener('click', async () => {
       btn.classList.add('selected');
-      document.querySelectorAll('.cat').forEach(b => b.disabled = true);
+      grid.querySelectorAll('.cat').forEach(b => b.disabled = true);
       try {
-        await fetch('/api/update_category', {
+        const response = await fetch('/api/update_category', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ transaction_id: txId, category: btn.dataset.cat })
         });
+        if (!response.ok) throw Error();
         showSuccess('Saved', 'Category updated', false);
       } catch (err) {
         alert('Failed to save');
-        document.querySelectorAll('.cat').forEach(b => b.disabled = false);
+        grid.querySelectorAll('.cat').forEach(b => b.disabled = false);
       }
     });
   });

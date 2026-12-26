@@ -946,6 +946,23 @@
     .ring-amount { font-size: 24px; }
     .hero-amount input { font-size: 40px; }
   }
+  .pool-row { display:flex; gap:8px; margin-bottom:12px }
+  .pool-row button, .money-control {
+    flex:1; min-width:0; border:1px solid #ffffff24; border-radius:12px;
+    background:#151c27; color:var(--fg); padding:11px; font:inherit; font-size:14px
+  }
+  .pool-row button[aria-pressed=true] { border-color:#f97316; background:#f9731614 }
+  .pool-row small { display:block; color:var(--fg-muted); margin-top:4px }
+  #moneySettings { font-size:14px; line-height:1.55; margin-bottom:24px }
+  #moneySettings form { display:grid; gap:8px; margin:12px 0 18px }
+  #moneySettings input { width:100%; font-size:16px; margin-top:4px }
+  #moneySettings p, #poolLog { color:var(--fg-muted); font-size:13px }
+  #poolLog { max-height:190px; overflow:auto }
+  #poolLog article { padding:10px 0; border-bottom:1px solid #ffffff18 }
+  #moneySettings [hidden], #manualCategory[hidden], #editCategory[hidden] {display:none}
+  #catChips, #moveCatChips { flex-wrap:wrap }
+  .tx-row { cursor:pointer }
+  @media (max-height:720px) { .ring-wrap {width: min(45vw, 28vh); height:min(45vw,28vh)} }
 </style>
 </head>
 <body>
@@ -959,7 +976,7 @@
     </div>
 
     <div class="header-actions">
-      <button class="icon-btn" id="inboxBtn" aria-label="Uncategorized transactions">
+      <button class="icon-btn" id="inboxBtn" aria-label="Transactions to review">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline>
           <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path>
@@ -985,11 +1002,16 @@
   </header>
 
   <div class="fixed-top">
+    <div class="pool-row" id="poolTabs">
+      <button data-pool="personal" aria-pressed="true">Personal<small id="personalAvailable">Available —</small></button>
+      <button data-pool="household" aria-pressed="false">Household<small id="householdAvailable">Available —</small></button>
+    </div>
     <div class="filters" role="tablist">
       <button class="filter-btn active" data-days="7" role="tab">1W</button>
       <button class="filter-btn" data-days="14" role="tab">2W</button>
       <button class="filter-btn" data-days="30" role="tab">4W</button>
       <button class="filter-btn" data-days="90" role="tab">3M</button>
+      <button class="filter-btn" data-days="0" role="tab">All</button>
     </div>
 
     <section class="ring-section">
@@ -1040,6 +1062,16 @@
       <input type="number" id="mAmount" inputmode="decimal" step="0.01" placeholder="0" />
     </div>
 
+    <div class="pool-row">
+      <select class="money-control" id="mDirection" aria-label="Transaction type">
+        <option value="debit">Expense</option><option value="credit">Credit</option>
+      </select>
+      <select class="money-control" id="mPool" aria-label="Pool">
+        <option value="personal">Personal</option><option value="household">Household</option>
+        <option value="auto" hidden>By amount</option><option value="">Decide later</option>
+      </select>
+    </div>
+    <div id="manualCategory">
     <label class="field-label">Category</label>
     <div class="cat-chips" id="catChips">
       <button class="cat-chip selected" data-cat="Food">Food</button>
@@ -1049,9 +1081,13 @@
       <button class="cat-chip" data-cat="Shopping">Shopping</button>
       <button class="cat-chip" data-cat="Bills">Bills</button>
       <button class="cat-chip" data-cat="Transfer">Transfer</button>
+      <button class="cat-chip" data-cat="Rent">Rent</button>
+      <button class="cat-chip" data-cat="Electricity">Electricity</button>
+      <button class="cat-chip" data-cat="Tuition">Tuition</button>
       <button class="cat-chip" data-cat="Other">Other</button>
     </div>
 
+    </div>
     <div class="row-2">
       <div>
         <label class="field-label" for="mDate">Date</label>
@@ -1075,7 +1111,7 @@
   <div class="sheet" role="dialog">
     <div class="sheet-handle"></div>
     <div class="sheet-head">
-      <span class="sheet-title">Change category</span>
+      <span class="sheet-title">Edit transaction</span>
       <button class="sheet-close" id="moveClose" aria-label="Close">×</button>
     </div>
 
@@ -1085,6 +1121,8 @@
       <div style="font-size: 12px; color: var(--fg-subtle); margin-top: 2px;" id="moveMeta">—</div>
     </div>
 
+    <button id="switchPool" class="money-control"></button>
+    <div id="editCategory">
     <label class="field-label" style="margin-top: 20px;">New category</label>
     <div class="cat-chips" id="moveCatChips">
       <button class="cat-chip" data-cat="Food">Food</button>
@@ -1094,9 +1132,13 @@
       <button class="cat-chip" data-cat="Shopping">Shopping</button>
       <button class="cat-chip" data-cat="Bills">Bills</button>
       <button class="cat-chip" data-cat="Transfer">Transfer</button>
+      <button class="cat-chip" data-cat="Rent">Rent</button>
+      <button class="cat-chip" data-cat="Electricity">Electricity</button>
+      <button class="cat-chip" data-cat="Tuition">Tuition</button>
       <button class="cat-chip" data-cat="Other">Other</button>
     </div>
 
+    </div>
     <div class="sheet-actions">
       <button class="btn-secondary" id="moveCancel">Cancel</button>
     </div>
@@ -1108,7 +1150,7 @@
   <div class="sheet" role="dialog">
     <div class="sheet-handle"></div>
     <div class="sheet-head">
-      <span class="sheet-title">Uncategorized</span>
+      <span class="sheet-title">Needs review</span>
       <button class="sheet-close" id="pendingClose" aria-label="Close">×</button>
     </div>
 
@@ -1125,6 +1167,33 @@
       <button class="sheet-close" id="settingsClose" aria-label="Close">×</button>
     </div>
 
+    <section id="moneySettings">
+      <div class="settings-group-label">Available money</div>
+      <form id="snapshot" hidden>
+        <p>Start from your bank balance now. All entries already received, including pending ones, are covered. New entries count when saved, even if backdated.</p>
+        <label>Bank amount now (Rs)<input class="money-control" required name="bank" type="number" min="0" step=".01" inputmode="decimal"></label>
+        <label>Household share (Rs)<input class="money-control" required name="household" type="number" min="0" step=".01" inputmode="decimal"></label>
+        <p>Personal gets the remainder. Use corrections for later adjustments.</p>
+        <button class="btn-primary">Set starting amounts</button>
+      </form>
+      <div id="poolActions" hidden>
+        <strong id="poolSummary"></strong>
+        <p>Unassigned entries stay out of both pools until reviewed.</p>
+        <form id="move">
+          <label>From Household (Rs)<input class="money-control" required name="amount" min=".01" step=".01" type="number" inputmode="decimal"></label>
+          <button class="btn-primary">Move to Personal</button>
+        </form>
+        <details><summary>Correct an available amount</summary>
+          <form id="correction">
+            <select class="money-control" name="bucket" aria-label="Pool to correct"><option value="personal">Personal</option><option value="household">Household</option></select>
+            <label>New available amount (Rs)<input class="money-control" required name="amount" min="0" step=".01" type="number" inputmode="decimal"></label>
+            <button class="btn-secondary">Save correction</button>
+          </form>
+        </details>
+        <details><summary>Moves and corrections</summary><div id="poolLog"></div></details>
+      </div>
+      <p role="status" id="poolStatus"></p>
+    </section>
     <div class="settings-group">
       <div class="settings-group-label">Notifications</div>
 
@@ -1191,6 +1260,83 @@
 const COLORS = ['#F97316', '#22C55E', '#14B8A6', '#A855F7', '#EC4899', '#F59E0B', '#64748B', '#3B82F6'];
 let chart = null;
 let currentDays = 7;
+let activePool = 'personal';
+const el = id => document.getElementById(id);
+const otherPool = pool => pool === 'personal' ? 'household' : 'personal';
+const titleCase = word => word[0].toUpperCase() + word.slice(1);
+
+el('poolTabs').onclick = e => {
+  const tab = e.target.closest('button');
+  if (!tab || tab.dataset.pool === activePool) return;
+  activePool = tab.dataset.pool;
+  for (const button of el('poolTabs').children) {
+    button.setAttribute('aria-pressed', button === tab);
+  }
+  hideTooltip();
+  loadAll(currentDays);
+};
+
+let balanceRequest = 0;
+async function loadPools(action) {
+  const serial = ++balanceRequest;
+  try {
+    const res = await fetch('/api/pools', action && {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(action)
+    });
+    const {available, history, error} = await res.json();
+    if (!res.ok) throw Error(error || 'Could not update balances.');
+    if (serial !== balanceRequest) return;
+    el('poolStatus').textContent = '';
+    for (const pool of ['personal','household']) {
+      el(pool+'Available').textContent = available ? 'Available ' + fmtRs(available[pool]) : 'Set in Settings';
+    }
+    el('snapshot').hidden = !!available;
+    el('poolActions').hidden = !available;
+    if (!available) return;
+    el('poolSummary').textContent = 'Personal ' + fmtRs(available.personal) + ' · Household ' + fmtRs(available.household);
+    el('poolLog').replaceChildren();
+    for (const item of history) {
+      const entry = document.createElement('article');
+      const when = new Date(item.date).toLocaleString();
+      entry.textContent = titleCase(item.kind) + ' #' + item.id +
+        (item.reverses ? ' of #' + item.reverses : item.reversed ? ' (reversed)' : '') + ' · ' + when;
+      const amounts = document.createElement('div');
+      amounts.textContent = 'Personal ' + fmtRs(item.personal) + ' · Household ' + fmtRs(item.household);
+      entry.append(amounts);
+      if (item.kind === 'move' && !item.reversed) {
+        const undo = document.createElement('button');
+        undo.className = 'cat-chip';
+        undo.textContent = 'Reverse move';
+        undo.onclick = async () => {
+          if (!confirm('Return ' + fmtRs(item.personal) + ' to Household?')) return;
+          undo.disabled = true;
+          await loadPools({kind:'reversal', id:item.id});
+          undo.disabled = false;
+        };
+        entry.append(undo);
+      }
+      el('poolLog').append(entry);
+    }
+    if (action) el('poolStatus').textContent = 'Amounts updated';
+    return true;
+  } catch (err) {
+    el('poolStatus').textContent = err.message;
+    if (action) alert(err.message);
+    else for (const pool of ['personal','household']) el(pool+'Available').textContent = 'Unavailable';
+    return false;
+  }
+}
+
+for (const form of document.querySelectorAll('#moneySettings form')) {
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (form.id === 'snapshot' && !confirm('Set the starting amounts now? Existing entries will stay in history only.')) return;
+    const button = form.querySelector('button');
+    button.disabled = true;
+    if (await loadPools({kind:form.id, ...Object.fromEntries(new FormData(form))})) form.reset();
+    button.disabled = false;
+  };
+}
 let pendingCount = 0;
 
 const CAT_ICON = {
@@ -1256,8 +1402,10 @@ async function loadChart(days) {
   const ringSkeleton = document.getElementById('ringSkeleton');
   const totalEl = document.getElementById('totalAmount');
   try {
-    const res = await fetch(`/api/spending?days=${days}`);
+    const pool = activePool;
+    const res = await fetch(`/api/spending?days=${days}&bucket=${pool}`);
     const data = await res.json();
+    if (pool !== activePool || days !== currentDays) return;
     totalEl.classList.remove('skeleton');
     totalEl.textContent = fmtRs(data.total);
     ringSkeleton.classList.remove('show');
@@ -1320,10 +1468,10 @@ function renderSkeletons(count = 4) { return Array(count).fill(skeletonRow()).jo
 let currentTx = [];
 
 function renderTxRow(t) {
-  const cat = t.category || 'Uncategorized';
+  const cat = t.direction === 'credit' ? 'Credit' : t.category || 'Uncategorized';
   return `
     <div class="tx-swipe" data-id="${t.id}">
-      <div class="tx-reveal tx-reveal-right">Swipe right to categorize</div>
+      <div class="tx-reveal tx-reveal-right">Swipe right to edit</div>
       <div class="tx-reveal tx-reveal-left">Swipe left to delete</div>
       <div class="tx-row" data-id="${t.id}">
         <div class="tx-badge" data-cat="${cat}">${iconFor(cat)}</div>
@@ -1331,7 +1479,7 @@ function renderTxRow(t) {
           <div class="tx-cat">${cat}</div>
           <div class="tx-time">${fmtWhen(t.date, t.time)}</div>
         </div>
-        <div class="tx-amt">${fmtRs(t.amount)}</div>
+        <div class="tx-amt">${t.direction === "credit" ? "+" : ""}${fmtRs(t.amount)}</div>
       </div>
     </div>
   `;
@@ -1341,8 +1489,10 @@ async function loadTransactions(days, showSkeleton = true) {
   const list = document.getElementById('transactionList');
   if (showSkeleton) list.innerHTML = renderSkeletons(4);
   try {
-    const res = await fetch(`/api/transactions?days=${days}`);
+    const pool = activePool;
+    const res = await fetch(`/api/transactions?days=${days}&bucket=${pool}`);
     const tx = await res.json();
+    if (pool !== activePool || days !== currentDays) return;
     currentTx = tx;
     document.getElementById('txCount').textContent = tx.length + (tx.length === 1 ? ' entry' : ' entries');
     if (!tx || tx.length === 0) {
@@ -1476,6 +1626,9 @@ function attachSwipe(swipeEl) {
     if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
   };
 
+  rowEl.addEventListener('click', () => {
+    if (lockedDirection !== 'h') openMoveSheet(txId);
+  });
   rowEl.addEventListener('touchstart', start, { passive: true });
   rowEl.addEventListener('touchmove', move, { passive: false });
   rowEl.addEventListener('touchend', end);
@@ -1493,16 +1646,10 @@ function confirmDeleteSwipe(id) {
   if (!confirm('Remove this transaction?')) return;
   const swipe = document.querySelector(`.tx-swipe[data-id="${id}"]`);
   if (swipe) swipe.classList.add('removing');
-  fetch(`/api/transaction/${id}`, { method: 'DELETE' }).catch(() => {
-    alert('Failed to remove');
-    if (swipe) swipe.classList.remove('removing');
-    loadAll(currentDays, false);
-  });
-  setTimeout(() => {
-    if (swipe) swipe.remove();
-    loadChart(currentDays);
-    refreshPending();
-  }, 240);
+  fetch(`/api/transaction/${id}`, {method:'DELETE'})
+    .then(res => { if (!res.ok) throw Error(); })
+    .catch(() => alert('Failed to remove'))
+    .finally(() => loadAll(currentDays, false));
 }
 
 /* ---------- MOVE SHEET ---------- */
@@ -1511,14 +1658,27 @@ let moveTxId = null;
 
 function openMoveSheet(id) {
   const tx = currentTx.find(t => String(t.id) === String(id));
+  if (!tx) return;
   moveTxId = id;
-  if (tx) {
-    document.getElementById('moveAmount').textContent = fmtRs(tx.amount);
-    document.getElementById('moveMeta').textContent = fmtWhen(tx.date, tx.time);
-    document.querySelectorAll('#moveCatChips .cat-chip').forEach(c => {
-      c.classList.toggle('selected', c.dataset.cat === (tx.category || ''));
-    });
-  }
+  el('editCategory').hidden = tx.direction === 'credit';
+  const target = otherPool(tx.bucket);
+  el('switchPool').textContent = 'Change pool to ' + titleCase(target);
+  el('switchPool').onclick = async () => {
+    try {
+      const res = await fetch('/api/bucket', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({transaction_id:id, bucket:target})
+      });
+      if (!res.ok) throw Error();
+      closeMoveSheet();
+      loadAll(currentDays);
+    } catch { alert('Could not change pool.'); }
+  };
+  document.getElementById('moveAmount').textContent = fmtRs(tx.amount);
+  document.getElementById('moveMeta').textContent = titleCase(tx.direction) + ' · ' + titleCase(tx.bucket) + ' · ' + fmtWhen(tx.date, tx.time);
+  document.querySelectorAll('#moveCatChips .cat-chip').forEach(c => {
+    c.classList.toggle('selected', c.dataset.cat === (tx.category || ''));
+  });
   moveOverlay.classList.add('open');
 }
 function closeMoveSheet() { moveOverlay.classList.remove('open'); moveTxId = null; }
@@ -1562,7 +1722,7 @@ document.querySelectorAll('#moveCatChips .cat-chip').forEach(chip => {
 /* ---------- LOAD ---------- */
 async function loadAll(days, showSkeleton = true) {
   currentDays = days;
-  await Promise.all([loadChart(days), loadTransactions(days, showSkeleton)]);
+  await Promise.all([loadChart(days), loadTransactions(days, showSkeleton), loadPools(), refreshPending()]);
 }
 
 document.querySelectorAll('.filter-btn').forEach(btn => {
@@ -1575,9 +1735,21 @@ document.querySelectorAll('.filter-btn').forEach(btn => {
 
 /* ---------- ADD SHEET ---------- */
 const overlay = document.getElementById('overlay');
+function syncManual() {
+  const credit = el('mDirection').value === 'credit';
+  el('mPool').querySelector('[value="auto"]').hidden = !credit;
+  el('manualCategory').hidden = credit || !el('mPool').value;
+}
+el('mPool').onchange = syncManual;
+el('mDirection').onchange = () => {
+  el('mPool').value = el('mDirection').value === 'credit' ? 'auto' : activePool;
+  syncManual();
+};
 function openSheet() {
+  el('mDirection').value = 'debit';
+  el('mDirection').onchange();
   const now = new Date();
-  document.getElementById('mDate').value = now.toISOString().split('T')[0];
+  el('mDate').value = new Date(now - now.getTimezoneOffset()*60000).toISOString().split('T')[0];
   document.getElementById('mTime').value = now.toTimeString().slice(0, 5);
   overlay.classList.add('open');
   setTimeout(() => document.getElementById('mAmount').focus(), 100);
@@ -1606,17 +1778,23 @@ document.getElementById('sheetSave').addEventListener('click', async () => {
   const time = document.getElementById('mTime').value;
   if (!amount || !date || !time) { alert('Please fill in amount, date and time.'); return; }
 
-  closeSheet();
+  el('sheetSave').disabled = true;
   try {
     const res = await fetch('/api/add_transaction', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ amount, category, date, time })
+      body: JSON.stringify({ amount, category, date, time, direction:el('mDirection').value, bucket:el('mPool').value || null })
     });
     const data = await res.json();
-    if (data.success) await loadAll(currentDays, false);
+    if (data.success) {
+      closeSheet();
+      await loadAll(currentDays, false);
+      if (!data.bucket) alert('Saved to inbox for pool review.');
+      else if (data.bucket !== activePool) alert('Saved in ' + titleCase(data.bucket));
+    }
     else alert('Error: ' + (data.error || 'Unknown'));
   } catch (err) { alert('Failed to save.'); }
+  finally { el('sheetSave').disabled = false; }
 });
 
 /* ---------- PENDING LIST ---------- */
@@ -1658,7 +1836,7 @@ async function loadPendingList() {
           <div class="pending-amt">Rs ${Number(p.amount).toLocaleString()}</div>
           <div class="pending-info">
             <div class="pending-time">${fmtWhen(p.date, p.time)}</div>
-            <div class="pending-hint">Tap to categorize</div>
+            <div class="pending-hint">${titleCase(p.direction)} · ${p.bucket ? titleCase(p.bucket) + " · choose category" : "Choose pool"}</div>
           </div>
         </a>
         <button class="pending-x" data-id="${p.id}" aria-label="Delete">×</button>
@@ -1677,8 +1855,7 @@ async function loadPendingList() {
           .then(res => {
             if (!res.ok) throw new Error('failed');
             if (row) row.remove();
-            refreshPending();
-            loadChart(currentDays);
+            loadAll(currentDays, false);
           })
           .catch(() => {
             alert('Failed to remove');
@@ -1797,6 +1974,7 @@ pushResetBtn.addEventListener('click', async () => {
 
 document.getElementById('settingsBtn').addEventListener('click', () => {
   settingsOverlay.classList.add('open');
+  loadPools();
   updatePushStatus();
 });
 document.getElementById('settingsClose').addEventListener('click', () => settingsOverlay.classList.remove('open'));
@@ -1820,7 +1998,7 @@ async function loadTrash() {
         <div class="trash-info">
           <div class="trash-amt">Rs ${Number(t.amount).toLocaleString()}</div>
           <div class="trash-time">${fmtWhen(t.date, t.time)}</div>
-          <div class="trash-cat">${t.category || 'Uncategorized'}</div>
+          <div class="trash-cat">${t.direction === 'credit' ? 'Credit' : t.category || 'Debit'} · ${t.bucket || 'Pending'}</div>
         </div>
         <button class="btn-restore" data-id="${t.id}">Restore</button>
       </div>
@@ -1848,8 +2026,11 @@ trashOverlay.addEventListener('click', (e) => { if (e.target === trashOverlay) t
 /* ---------- INIT ---------- */
 document.getElementById('transactionList').innerHTML = renderSkeletons(4);
 loadAll(7, true);
-refreshPending();
-setInterval(refreshPending, 30000);
+window.addEventListener('pageshow', event => { if (event.persisted) loadAll(currentDays); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) loadAll(currentDays, false); });
+setInterval(() => {
+  if (!document.hidden && !document.querySelector('.overlay.open') && !openSwipe) loadAll(currentDays, false);
+}, 30000);
 updatePushStatus();
 </script>
 

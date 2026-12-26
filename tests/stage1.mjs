@@ -14,8 +14,9 @@ function queries(name) {
     return m[2].replaceAll('%s', () => '$' + ++i)
   })
 }
-const fresh = queries('initialize_database').join(';')
-const legacy = fresh.replace(/,\s+direction TEXT[\s\S]*?OR bucket IS NOT NULL\)/g, '')
+const fresh = queries('initialize_database').slice(0,3).join(';')
+const pools = readFileSync('migrations/002_pools.sql', 'utf8')
+const legacy = queries('initialize_database').slice(0,2).join(';').replace(/,\s+direction TEXT[\s\S]*?after_snapshot BOOLEAN NOT NULL DEFAULT FALSE/g, '')
 const tables = ['transactions', 'deleted_transactions']
 const rows = async sql => (await db.query(sql)).rows
 const schema = async () => [
@@ -37,15 +38,24 @@ for (const t of tables) {
 }
 const all = () => Promise.all(tables.map(t => rows('SELECT * FROM '+t+' ORDER BY id')))
 const once = await all()
-const migrated = await schema()
+const stage1 = await schema()
 await db.exec(migration)
 assert.deepEqual(await all(), once)
+assert.deepEqual(await schema(), stage1)
+await db.exec(pools)
+const migrated = await schema()
+await db.exec(pools)
 assert.deepEqual(await schema(), migrated)
+for (const t of tables) {
+  assert.deepEqual((await snapshot(t)).slice(0,2), before[t])
+  assert.deepEqual((await rows('SELECT direction,bucket FROM '+t+' ORDER BY id')),
+                   once[tables.indexOf(t)].map(({direction,bucket}) => ({direction,bucket})))
+}
 console.log('PASS legacy defaults, category and REAL bytes, repeat migration')
 async function checkTables() {
   for (const t of tables) {
     const insert = 'INSERT INTO '+t+' (date,time,amount,direction,bucket) VALUES (\'d\',\'t\',1,$1,$2)'
-    for (const pair of [['bad','personal'],[null,'personal'],['debit',null],['credit','bad']])
+    for (const pair of [['bad','personal'],[null,'personal'],['credit','bad']])
       await assert.rejects(db.query(insert,pair), {code:pair[0]===null?'23502':'23514'})
   }
 }
@@ -61,7 +71,6 @@ async function move(name,id) {
 }
 for (const direction of ['debit','credit']) {
   for (const bucket of ['personal','household',null]) {
-    if (!bucket && direction==='debit') continue
     const {rows:[{id}]} = await db.query("INSERT INTO transactions (date,time,amount,category,direction,bucket) VALUES ('d','t',23.4567,'Food',$1,$2) RETURNING id",[direction,bucket])
     const get = async (t,k) => rows("SELECT date,time,encode(float4send(amount),'hex'),category,direction,bucket FROM "+t+" WHERE id="+k)
     const original = await get(tables[0],id)
@@ -71,7 +80,7 @@ for (const direction of ['debit','credit']) {
     assert.deepEqual(await get(tables[0],restored),original)
   }
 }
-console.log('PASS five trash/restore SQL round trips')
+console.log('PASS six trash/restore SQL round trips')
 await db.close()
 
 db = new PGlite()
@@ -79,6 +88,7 @@ await db.exec(fresh)
 assert.deepEqual(await schema(), migrated)
 await checkTables()
 await db.exec(migration)
+await db.exec(pools)
 assert.deepEqual(await schema(), migrated)
 console.log('PASS fresh schema parity, constraints on both paths, migration on fresh')
 await db.close()
