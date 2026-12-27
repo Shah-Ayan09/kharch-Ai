@@ -227,6 +227,62 @@ class PoolTests(unittest.TestCase):
         self.check('149986.85','299986.85')
         self.assertEqual(self.get('spending?bucket=household')['total'],13.15)
 
+    def test_spending_intervals(self):
+        self.start()
+        today = date.fromisoformat(self.main.period_bounds(1)[1])
+
+        def expense(age, amount, category='Food'):
+            self.post('add_transaction', date=(today-timedelta(days=age)).isoformat(),
+                      time='14:25', amount=amount, bucket='personal', category=category)
+
+        empty = self.get('spending?days=7')
+        self.assertEqual(empty['comparison']['status'], 'incomplete')
+        self.assertEqual(len(empty['pattern']), 7)
+        self.assertTrue(all(Decimal(b['amount']) == 0 for b in empty['pattern']))
+        expense(95, '3.10')
+        self.assertEqual(Decimal(self.get('spending?days=7')['comparison']['prior']), 0)
+        expense(13, '8.22')
+        expense(7, '12.15')
+        expense(6, '19.02')
+        expense(0, '1.34', 'Shopping')
+        expense(27, '1.01')
+        expense(28, '11.88')
+        expense(89, '0.01')
+        expense(90, '9.99')
+        self.add('8400', 'personal', 'credit')
+        self.add('40', 'household')
+        self.add('12', None)
+        self.post('pools', kind='move', amount='45.00')
+        week = self.get('spending?days=7')
+        self.assertEqual(week['comparison'],dict(status='complete',prior='20.37',difference='-0.01'))
+        self.assertEqual(week['exact_total'],'20.36')
+        self.assertEqual(week['pattern'][0]['amount'],'19.02')
+        self.assertEqual(week['pattern'][-1]['amount'],'1.34')
+        self.assertEqual(self.get('spending?days=7&bucket=household')['total'],40)
+        for days, count in [(7,7),(14,14),(28,4),(90,13)]:
+            report = self.get(f'spending?days={days}')
+            intervals = report['pattern']
+            self.assertEqual(len(intervals),count)
+            cursor = today - timedelta(days=days-1)
+            for bar in intervals:
+                self.assertEqual(bar['start'],cursor.isoformat())
+                cursor = date.fromisoformat(bar['end']) + timedelta(days=1)
+            self.assertEqual(cursor,today + timedelta(days=1))
+            self.assertEqual(sum(Decimal(b['amount']) for b in intervals),
+                             sum(map(Decimal,report['exact_values'])))
+            tx = self.get(f'transactions?days={days}')
+            self.assertEqual(sum(Decimal(t['amount']) for t in tx if t['direction']=='debit'),
+                             Decimal(report['exact_total']))
+        expense(850,'1')
+        all_time = self.get('spending?days=0')
+        self.assertIsNone(all_time['comparison'])
+        months = all_time['pattern']
+        self.assertGreater(len(months),24)
+        self.assertEqual(months[0]['start'],(today-timedelta(days=850)).replace(day=1).isoformat())
+        self.assertEqual(months[-1]['end'],today.isoformat())
+        self.assertTrue(any(not Decimal(m['amount']) for m in months))
+        self.assertEqual(sum(Decimal(m['amount']) for m in months),Decimal(all_time['exact_total']))
+
     def test_periods_and_legacy(self):
         self.start()
         today = date.today()

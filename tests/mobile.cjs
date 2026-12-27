@@ -19,7 +19,15 @@ async function test(browser) {
   const capture = async name => {
     await page.waitForTimeout(300);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
-    if (process.env.PREVIEW_DIR) await page.screenshot({path:path.join(process.env.PREVIEW_DIR,name+'.png')});
+    if (process.env.PREVIEW_DIR) {
+      const pathFor = suffix => path.join(process.env.PREVIEW_DIR,name + suffix + '.png');
+      await page.screenshot({path:pathFor('')});
+      if (name.startsWith('insights')) {
+        await page.locator('.pattern').evaluate(n => n.scrollIntoView({block:'center'}));
+        await page.screenshot({path:pathFor('-pattern')});
+        await page.evaluate(()=>window.scrollTo(0,0));
+      }
+    }
   };
   const post = async (route,data) => {
     const r = await page.request.post(base + route,{data});
@@ -32,8 +40,35 @@ async function test(browser) {
   await page.goto(base+'/dashboard');
   await wait('#bars .empty');
   await wait('#transactionList .empty');
+  assert.equal(await page.locator('#poolTabs button').first().evaluate(n=>n.getBoundingClientRect().height>=44),true);
+  assert.equal(await page.locator('#poolTabs').evaluate(n=>getComputedStyle(n,'::before').transitionDuration.split(',')[0]),'0.34s');
+  assert.equal(await page.locator('nav button').count(),3);
+  assert.deepEqual(await page.locator('nav button').allTextContents(),['Home','Insights','Transactions']);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride',{insets:{bottom:26}});
+  assert.equal(await page.locator('nav').evaluate(n=>getComputedStyle(n).paddingBottom),'34px');
+  await click('[data-view=insights]');
+  await wait('#legend .empty');
+  assert.equal(await page.locator('.interval').count(),7);
+  await wait('#comparison:has-text("Not enough history")');
+  await click('[data-view=home]');
+  await page.locator('#settingsBtn').focus();
+  await page.keyboard.press('Enter');
+  await wait('#settingsOverlay.open');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'settingsClose');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'settingsBtn');
+  await cdp.send('Emulation.setSafeAreaInsetsOverride',{insets:{bottom:0}});
   await post('/api/pools',{kind:'snapshot',bank:'450000',household:'300000'});
   await tx('45000','household','Rent / Maintenance');
+  await page.reload();
+  await click('[data-pool=household]');
+  await click('[data-view=insights]');
+  await wait('#categoryRing circle');
+  await wait('.legend-row:has-text("100%")');
+  const circle = await page.locator('.donut').boundingBox();
+  await page.touchscreen.tap(circle.x+circle.width/2,circle.y+circle.height*.087);
+  await wait('.legend-row[aria-pressed=true]');
   await tx('15000','household','Electricity');
   await tx('60000','household','School Fees');
   await tx('3000','personal','Others','Train tickets');
@@ -56,6 +91,7 @@ async function test(browser) {
   await click('[data-days="28"]');
   await slow;
   await click('[data-pool=household]');
+  assert.ok(!await page.locator('#totalAmount:visible:has-text("20,000")').count());
   await wait('#available:has-text("180,000")');
   await wait('#totalAmount:has-text("120,000")');
   await wait('[data-days="28"].active');
@@ -65,10 +101,37 @@ async function test(browser) {
   await capture('household');
   await wait('#totalAmount:has-text("120,000")');
   await click('[data-view=insights]');
+  await wait('#ringTotal:has-text("120,000")');
+  assert.equal(await page.locator('#bars').isVisible(),false);
+  assert.equal(await page.locator('#categoryRing > *').count(),3);
+  assert.equal(await page.locator('.interval').count(),4);
+  await click('.legend-row:has-text("Rent / Maintenance")');
+  await wait('.legend-row[aria-pressed=true]:has-text("45,000")');
+  await page.locator('.interval').first().focus();
+  await wait('#intervalDetail:has-text("Rs 0")');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.locator('.interval').nth(1).getAttribute('aria-pressed'),'true');
+  await click('.interval:last-child');
+  await wait('#intervalDetail:has-text("120,000")');
+  await capture('insights-household');
+  await click('[data-pool=personal]');
+  await wait('#ringTotal:has-text("20,000")');
+  assert.equal(await page.locator('#funding').isVisible(),false);
+  await click('[data-days="14"]');
+  await wait('.interval:nth-child(14)');
+  await click('[data-days="90"]');
+  await wait('.interval:nth-child(13):last-child');
+  await click('[data-days="0"]');
+  await wait('#timeline.months .interval');
+  await click('[data-days="7"]');
+  await wait('.interval:nth-child(7):last-child');
+  await capture('insights-personal');
+  await click('[data-pool=household]');
+  await wait('#ringTotal:has-text("120,000")');
   await wait('#breakdown:has-text("300,000")');
   await click('#fundingDetail summary');
   await wait('#fundingList .tx-row');
-  await click('#account');
+  await click('#settingsBtn');
   await select('#source','personal');
   await fill('#move input','8000');
   await click('#move button:has-text("Move to Household")');
@@ -91,6 +154,17 @@ async function test(browser) {
   await wait('.tx-row:has-text("Gift wrap")');
   const pending = await post('/api/add_transaction',{date:today,time:'10:05',direction:'credit',amount:'20000.01',bucket:'auto'});
   assert.equal(pending.bucket,null);
+  // Swiping a local row to edit must not perform a second edit or remove it.
+  const box = await page.locator('#transactionList .tx-row').first().boundingBox();
+  const swipeY = box.y + box.height/2;
+  const touch = (type, x) => cdp.send('Input.dispatchTouchEvent',
+    {type,touchPoints:type==='touchEnd'?[]:[{x,y:swipeY}]});
+  await touch('touchStart',42);
+  await touch('touchMove',125);
+  await touch('touchMove',240);
+  await touch('touchEnd');
+  await wait('#moveOverlay.open');
+  await click('#moveClose');
   await click('#inboxBtn'); await wait('.pending-hint:has-text("Choose pool")');
   await click('.pending-main');
   await wait('#choices.unassigned');
@@ -106,6 +180,11 @@ async function test(browser) {
   await click('[data-pool=household]');
   await wait('.tx-row:has-text("Repairs")');
   await capture('narrow');
+  await click('[data-view=insights]');
+  await wait('.legend-row:has-text("Others")');
+  assert.equal(await page.locator('.legend-row:has-text("Others")').count(),1);
+  await capture('narrow-insights');
+  await click('[data-view=home]');
   await page.emulateMedia({reducedMotion:'reduce'});
   await click('[data-pool=personal]');
   await wait('.tx-row:has-text("Credit")');
@@ -119,6 +198,47 @@ async function test(browser) {
   await click('#saveCategory');
   await click('#success a');
   await wait('#available:has-text("138,000")');
+  // A tiny segment should remain selectable from its legend.
+  await post('/api/add_transaction',{date:today, time:'10:22',amount:'10',direction:'credit',bucket:'personal'});
+  await tx('0.01','personal','Bills / Subscriptions');
+  await tx('4','personal','Shopping');
+  await tx('6','personal','Mart');
+  await tx('14','personal','Food');
+  await page.reload();
+  await click('[data-view=insights]');
+  await wait('.legend-row:nth-child(7)');
+  await click('.legend-row:has-text("Bills / Subscriptions")');
+  await wait('.legend-row[aria-pressed=true]:has-text("0.01")');
+  await capture('seven');
+  await page.evaluate(() => {
+    const pool = name => document.querySelector('#poolTabs [data-pool="'+name+'"]');
+    for (const name of ['household','personal','household','personal']) pool(name).click();
+  });
+  await wait('#ringTotal:has-text("12,024.01")');
+  assert.equal(await page.locator('#funding').isVisible(),false);
+  const dated = async (age,amount) => {
+    const dt = new Date(today+'T12:00:00Z');
+    dt.setUTCDate(dt.getUTCDate()-age);
+    await post('/api/add_transaction',{date:dt.toISOString().slice(0,10),time:'13:40',
+      amount:String(amount), category:'Food', bucket:'personal'});
+  };
+  for (const days of [1,3,6,8,11,13,14,27,30,53,75,90,390]) await dated(days,days*48);
+  await page.reload();
+  await click('[data-view=insights]');
+  await click('[data-days="14"]');
+  await wait('.interval:nth-child(14)');
+  await wait('#comparison:has-text("previous 14 days")');
+  assert.ok(await page.locator('#timeline').evaluate(n => n.scrollWidth <= n.clientWidth));
+  await capture('insights-fortnight');
+  await click('[data-days="0"]');
+  await wait('#timeline.months .interval:nth-child(13)');
+  assert.ok(await page.locator('#timeline').evaluate(n => n.scrollWidth > n.clientWidth));
+  await page.locator('.interval').first().focus();
+  await wait('#intervalDetail:has-text("18,720")');
+  await click('[data-days="90"]');
+  await wait('.interval:nth-child(13):last-child');
+  await page.setViewportSize({width:390,height:844});
+  await capture('insights-quarter');
   assert.deepEqual(errors,[]);
   console.log('PASS mobile dashboard, funding, moves, review, Others and history');
 }

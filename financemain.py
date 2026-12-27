@@ -5,7 +5,9 @@ import re
 from flask import Flask, request, jsonify
 import json
 import os
-from datetime import datetime, timedelta, timezone
+from calendar import monthrange
+from decimal import Decimal
+from datetime import date, datetime, timedelta, timezone
 import psycopg2
 from psycopg2.extras import RealDictCursor
 from pywebpush import webpush, WebPushException
@@ -235,37 +237,100 @@ def period_bounds(days):
     return (today - timedelta(days=min(days, 365000)-1)).isoformat(), today.isoformat()
 
 
+def spending_pattern(days, start, end, amounts):
+    """Return contiguous calendar buckets, including intervals with no debits."""
+    if days <= 0:
+        if not amounts:
+            return []
+        first = date.fromisoformat(min(amounts) + '-01')
+        last = date.fromisoformat(period_bounds(1)[1])
+        if max(amounts) > last.isoformat()[:7]:
+            last = date.fromisoformat(max(amounts) + '-01')
+            last = last.replace(day=monthrange(last.year, last.month)[1])
+    else:
+        first, last = date.fromisoformat(start), date.fromisoformat(end)
+
+    bins = []
+    while first <= last:
+        if days <= 0:
+            stop = min(last, first.replace(day=monthrange(first.year, first.month)[1]))
+            amount = amounts.get(first.isoformat()[:7], Decimal(0))
+        else:
+            length = 1 if days <= 14 else 7
+            stop = min(last, first + timedelta(days=length - 1))
+            amount = sum(amounts.get((first + timedelta(days=i)).isoformat(), 0)
+                         for i in range((stop - first).days + 1))
+        bins.append(dict(start=first.isoformat(), end=stop.isoformat(), amount=format(Decimal(amount), 'f')))
+        if stop == last:
+            break
+        first = stop + timedelta(days=1)
+    return bins
+
+
 # --- API SPENDING ---
 @app.route("/api/spending")
 def api_spending():
     days = request.args.get('days', default=30, type=int)
     start, end = period_bounds(days)
-    
-    conn = get_db_connection()
-    cur = conn.cursor()
-    cur.execute("""
-    SELECT CASE WHEN category='Other' THEN 'Others'
-                ELSE COALESCE(category, 'Needs category') END AS cat, SUM(COALESCE(exact_amount,amount::text::numeric)) as total
-    FROM transactions
-    WHERE date BETWEEN %s AND %s AND bucket=%s AND direction='debit'
-    GROUP BY cat
-    ORDER BY total DESC
-""", (start, end, request.args.get('bucket', 'personal')))
-    
-    rows = cur.fetchall()
-    cur.close()
-    conn.close()
-    
-    total_spent = sum([row[1] for row in rows])
-    data = {
-        "labels": [row[0] for row in rows],
-        "values": [float(row[1]) for row in rows],
-        "total": float(total_spent),
-        "exact_values": [format(row[1], 'f') for row in rows],
-        "exact_total": format(total_spent, 'f'),
-        "days": days
-    }
-    return jsonify(data)
+    bucket = request.args.get('bucket', 'personal')
+    previous = (date.fromisoformat(start) - timedelta(days=min(days, 365000))).isoformat() if start else ''
+
+    # Use one snapshot for the category chart, timeline and adjacent comparison.
+    # Only a single subtotal is needed for the previous period.
+    with closing(get_db_connection()) as conn, conn.cursor() as cur:
+        cur.execute("""
+            WITH grouped AS (
+            SELECT CASE WHEN date < %(start)s THEN NULL
+                        WHEN category='Other' THEN 'Others'
+                        ELSE COALESCE(category, 'Needs category') END AS cat,
+                   CASE WHEN date < %(start)s THEN NULL
+                        WHEN %(start)s='' THEN left(date, 7) ELSE date END AS stamp,
+                   SUM(COALESCE(exact_amount, amount::text::numeric)) AS amount
+            FROM transactions
+            WHERE date BETWEEN %(previous)s AND %(end)s
+              AND bucket=%(pool)s AND direction='debit'
+            GROUP BY 1, 2
+            )
+            SELECT cat, stamp, amount, earliest FROM grouped
+            RIGHT JOIN (SELECT MIN(date) AS earliest FROM transactions
+                        WHERE bucket=%(pool)s AND direction='debit') history ON TRUE
+        """, dict(start=start, end=end, previous=previous, pool=bucket))
+        rows = cur.fetchall()
+
+    categories = {}
+    amounts = {}
+    prior = Decimal(0)
+    undated = Decimal(0)
+    for category, stamp, value, _ in rows:
+        if value is None:
+            continue
+        if stamp is None:
+            prior = value
+            continue
+        categories[category] = categories.get(category, 0) + value
+        try:
+            date.fromisoformat(stamp if start else stamp + '-01')
+        except ValueError:
+            undated += value
+            continue
+        amounts[stamp] = amounts.get(stamp, 0) + value
+
+    labels = sorted(categories, key=lambda name: (-categories[name], name))
+    values = [categories[label] for label in labels]
+    total = sum(values, Decimal(0))
+    comparison = None
+    if start:
+        # Do not equate time before the first recorded expense with zero spending.
+        if not rows[0][3] or rows[0][3] > previous:
+            comparison = {'status': 'incomplete'}
+        else:
+            comparison = dict(status='complete', prior=format(prior, 'f'),
+                              difference=format(total - prior, 'f'))
+    return jsonify(labels=labels, values=[float(v) for v in values], total=float(total),
+                   exact_values=[format(v, 'f') for v in values], exact_total=format(total, 'f'),
+                   days=days, pattern=spending_pattern(days, start, end, amounts),
+                   undated=format(undated, 'f'), comparison=comparison)
+
 
 # --- RECEIVE SMS ---
 @app.route("/sms", methods=["POST"])

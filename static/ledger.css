@@ -16,7 +16,8 @@ body[data-pool=household] {
 button, input, select {font:inherit; color:inherit; border:none; border-radius:10px}
 button, summary {cursor:pointer; touch-action:manipulation}
 button {padding:0; background:none; min-height:44px; font-weight:550}
-button:active {opacity:.75}
+button, .pending-main, #trashSettingsBtn {transition:opacity 140ms, scale 140ms}
+button:active, .pending-main:active, #trashSettingsBtn:active {opacity:.87;scale:.987}
 button:disabled {opacity:.55}
 a {color:var(--accent); text-decoration:none}
 button:focus-visible, a:focus-visible, input:focus, select:focus {outline:2px solid var(--accent)}
@@ -34,12 +35,18 @@ small, .meta, .empty {color:var(--muted); font-size:13px}
 .segment {display:flex; position:relative; isolation:isolate; border:1px solid var(--line); border-radius:15px; padding:3px}
 .segment:before {
   content:""; background:var(--accent); border-radius:11px; position:absolute; inset:3px auto 3px 3px;
-  width:calc(50% - 3px); z-index:-1; transition:transform 220ms ease,background-color 220ms;
+  width:calc(50% - 3px); z-index:-1; transition:transform 340ms cubic-bezier(.25,.72,.35,1.035),background-color 280ms;
 }
 [data-pool=household] .segment:before {transform:translateX(100%)}
+.segment.settling:before {animation:settle 340ms ease-in-out}
+@keyframes settle {
+  0%,55%,100% {scale:1 1}
+  76% {scale:1.025 .974}
+  90% {scale:.991 1.012}
+}
 .segment.unassigned:before {display:none}
-.segment button {flex:1; font-size:15px; transition:color 220ms}
-.segment [aria-pressed=true] {color:var(--ink);font-weight:700}
+.segment button {flex:1; font-size:15px; font-weight:650; transition:color 165ms 42ms,opacity 140ms,scale 140ms}
+.segment [aria-pressed=true] {color:var(--ink)}
 h1 {font:700 31px/1.2 Georgia,serif;letter-spacing:-1px;margin:0}
 h2 {font-size:17px;letter-spacing:-.3px;margin:0}
 .review {max-width:480px;margin:auto;padding:30px 22px}

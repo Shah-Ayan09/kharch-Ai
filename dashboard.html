@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="/static/dashboard.css">
 <title>Kharch</title>
 <script src="/static/ledger.js"></script>
+<script src="/static/insights.js"></script>
 </head>
 <body data-pool="personal">
 <main class="app" id="app">
@@ -40,7 +41,7 @@
     </div>
   </header>
 
-  <div class="segment" id="poolTabs" aria-label="Money pool">
+  <div class="segment" id="poolTabs" role="group" aria-label="Money pool">
     <button data-pool="personal" aria-pressed="true">Personal</button>
     <button data-pool="household" aria-pressed="false">Household</button>
   </div>
@@ -51,16 +52,34 @@
   <section id="spending">
     <div class="section-head">
       <h2 id="spendingTitle">Spending</h2>
-      <div id="periods" aria-label="Period">
+      <div id="periods" role="group" aria-label="Period">
         <button class="active" data-days="7" aria-pressed="true">1W</button>
-        <button data-days="14">2W</button>
-        <button data-days="28">4W</button>
-        <button data-days="90">3M</button>
-        <button data-days="0">All</button>
+        <button aria-pressed="false" data-days="14">2W</button>
+        <button aria-pressed="false" data-days="28">4W</button>
+        <button aria-pressed="false" data-days="90">3M</button>
+        <button aria-pressed="false" data-days="0">All</button>
       </div>
     </div>
+    <button id="reportState" hidden></button>
     <div id="totalAmount">—</div>
     <div id="bars"></div>
+    <div id="insights" hidden>
+      <div class="donut">
+        <svg viewBox="0 0 220 220" aria-hidden="true">
+          <circle class="ring-base" cx="110" cy="110" r="91"/>
+          <g id="categoryRing"></g>
+        </svg>
+        <div class="ring-center"><small>Total spent</small><strong id="ringTotal"></strong></div>
+      </div>
+      <div id="legend" role="group" aria-label="Spending by category"></div>
+      <section class="pattern">
+        <h2>Spending pattern</h2>
+        <p id="comparison"></p>
+        <div id="timeline" role="group" aria-label="Spending intervals"></div>
+        <div id="intervalDetail" aria-live="polite"></div>
+        <small id="undated"></small>
+      </section>
+    </div>
   </section>
   <section id="funding" hidden>
     <h2>Household funding</h2>
@@ -83,7 +102,6 @@
   <button data-view="home" aria-current="page"><svg viewBox="0 0 24 24"><path d="M3 10l9-8 9 8v11h-6v-7H9v7H3z"/></svg>Home</button>
   <button data-view="insights"><svg viewBox="0 0 24 24"><path d="M4 20V11M12 20V3M20 20V7"/></svg>Insights</button>
   <button data-view="transactions"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Transactions</button>
-  <button id="account"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Account</button>
 </nav>
 
 <!-- Add Transaction Sheet -->
@@ -226,7 +244,7 @@
 
     <div class="settings-group">
       <div class="settings-group-label">Deleted items</div>
-      <div class="settings-item" id="trashSettingsBtn">
+      <div class="settings-item" role="button" tabindex="0" id="trashSettingsBtn">
         <div class="settings-item-body">
           <div class="settings-item-title">Trash</div>
           <div class="settings-item-desc">Recover deleted transactions (auto-clears after 36 hours)</div>
@@ -330,6 +348,7 @@ async function loadPools(action) {
     if (action) el('poolStatus').textContent = 'Amounts updated';
     return true;
   } catch (err) {
+    if (serial !== balanceRequest) return;
     el('poolStatus').textContent = err.message;
     if (action) alert(err.message);
     else { balances = undefined; renderAvailable(); }
@@ -421,62 +440,126 @@ function renderList(container, rows) {
   container.querySelectorAll('.tx-swipe').forEach(attachSwipe);
 }
 
-function renderBars(report) {
+// At most two pools x five periods. Never reuse a result across keys.
+const reports = new Map();
+let painted = null;
+let paintedView;
+let lastShares = new Map();
+
+function shareLabel(share) {
+  return (share > 0 && share < .1 ? '<0.1' : Number(share.toFixed(1))) + '%';
+}
+
+function renderBars(report, animate) {
   const bars = el('bars');
   el('totalAmount').textContent = fmtRs(report.exact_total);
   const expanded = new Set([...bars.querySelectorAll('[aria-expanded=true]')].map(b => b.dataset.label));
+  const previous = lastShares;
+  lastShares = new Map();
   bars.replaceChildren();
   if (!report.total) {
     bars.innerHTML = '<div class="empty">No spending in this period.</div>';
     return;
   }
   report.labels.forEach((category, i) => {
-    const share = report.values[i] * 100 / report.total;
-    const percent = share > 0 && share < .1 ? '<0.1' : Number(share.toFixed(1));
+    const share = report.values[i] / report.total;
     const row = document.createElement('button');
     row.className = 'bar';
     row.dataset.label = category;
     row.innerHTML = '<span></span><span class="track"><i></i></span><span></span><small></small>';
     row.firstElementChild.textContent = category;
     const fill = row.querySelector('i');
-    fill.style.width = share + '%';
+    lastShares.set(category, share);
+    fill.style.setProperty('--from', previous.get(category) || 0);
+    fill.style.setProperty('--to', share);
+    if (share > 0 && share < .01) fill.classList.add('trace');
+    if (animate) fill.classList.add('resize');
     fill.style.opacity = Math.max(.5, 1 - i*.13);
-    row.children[2].textContent = percent + '%';
+    row.children[2].textContent = shareLabel(share * 100);
     const amount = row.lastElementChild;
     amount.textContent = fmtRs(report.exact_values[i]);
     function expand(open) {
       row.setAttribute('aria-expanded',open);
       amount.hidden = !open;
     }
-    expand(view === 'insights' || expanded.has(category));
+    expand(!animate && expanded.has(category));
     row.onclick = () => expand(amount.hidden);
     bars.append(row);
   });
 }
 
-async function loadReport(clear = false) {
+function reveal(element) {
+  if (element.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  element.animate([{opacity:.35, transform:'translateY(3px)'}, {opacity:1, transform:'none'}],
+                  {duration:205, easing:'ease-out'});
+}
+
+function paintReport(data, transition) {
+  if (painted === data && paintedView === view) return;
+  const {report, rows} = data;
+  const changed = !painted || paintedView !== view || painted.report !== report;
+  const listChanged = !painted || paintedView !== view || painted.rows !== rows;
+  el('reportState').hidden = true;
+  el('totalAmount').hidden = el('bars').hidden = view !== 'home';
+  el('insights').hidden = view !== 'insights';
+  el('transactions').hidden = view === 'insights';
+  currentTx = rows;
+  if (changed && view === 'home') {
+    renderBars(report, transition === 'filter');
+    if (transition) {
+      reveal(el('totalAmount'));
+      reveal(el('bars'));
+    }
+  }
+  if (changed && view === 'insights') {
+    renderInsights(report, activePool);
+    if (transition) reveal(el('insights'));
+  }
+  if (listChanged && view !== 'insights') {
+    renderList(el('transactionList'), rows);
+    if (transition) reveal(el('transactions'));
+  }
+  painted = data;
+  paintedView = view;
+}
+
+function reportState(error = false) {
+  // No old numbers, labels or tappable rows remain visible during a cache miss.
+  const state = el('reportState');
+  if (painted) {
+    const visibleHeight = Math.min(innerHeight * .55,
+      el('spending').offsetHeight + el('transactions').offsetHeight - 60);
+    state.style.setProperty('--placeholder-height', Math.max(220, visibleHeight) + 'px');
+  }
+  painted = null;
+  currentTx = [];
+  for (const id of ['totalAmount','bars','insights','transactions']) el(id).hidden = true;
+  state.hidden = false;
+  state.classList.toggle('loading', !error);
+  state.textContent = error ? 'Could not load this period. Tap to retry.' : 'Loading spending';
+  state.disabled = !error;
+}
+el('reportState').onclick = () => loadReport('filter');
+
+async function loadReport(transition = '') {
   const version = ++reportVersion;
   const query = '?days=' + currentDays + '&bucket=' + activePool;
-  if (clear) {
-    currentTx = [];
-    el('totalAmount').textContent = '—';
-    el('bars').replaceChildren();
-    el('transactionList').textContent = 'Loading…';
-  }
+  const cached = reports.get(query);
+  if (cached) paintReport(cached, transition);
+  else if (transition || !painted) reportState();
   try {
     const [report, rows] = await Promise.all([
       requestJSON('/api/spending' + query), requestJSON('/api/transactions' + query)
     ]);
     if (version !== reportVersion) return;
-    currentTx = rows;
-    el('bars').classList.toggle('enter',clear);
-    renderBars(report);
-    renderList(el('transactionList'), rows);
-  } catch (err) {
-    if (version !== reportVersion) return;
-    el('totalAmount').textContent = '—';
-    el('bars').textContent = 'Could not load spending.';
-    el('transactionList').textContent = 'Could not load transactions.';
+    // An unchanged background refresh must preserve focus, selections and swipes.
+    const sameReport = cached && JSON.stringify(cached.report) === JSON.stringify(report);
+    const sameRows = cached && JSON.stringify(cached.rows) === JSON.stringify(rows);
+    const result = {report:sameReport ? cached.report : report, rows:sameRows ? cached.rows : rows};
+    reports.set(query, result);
+    paintReport(result, cached ? '' : transition);
+  } catch {
+    if (version === reportVersion && !cached) reportState(true);
   }
 }
 
@@ -488,7 +571,7 @@ async function loadFunding() {
     if (version !== fundingVersion) return;
     el('fundingDetail').hidden = !summary;
     if (!summary) {
-      el('breakdown').textContent = 'Set starting amounts in Account to see funding.';
+      el('breakdown').textContent = 'Set starting amounts in Settings to see funding.';
       return;
     }
     const items = [
@@ -509,18 +592,17 @@ async function loadFunding() {
   }
 }
 
-function updateView() {
+function updateView(reason) {
   const listOnly = view === 'transactions';
-  el('balance').hidden = listOnly;
+  el('balance').hidden = view !== 'home';
   el('spendingTitle').textContent = listOnly ? 'Transactions' : 'Spending';
-  el('totalAmount').hidden = el('bars').hidden = listOnly;
-  el('transactions').hidden = view === 'insights';
   el('transactions').querySelector('.section-head').hidden = listOnly;
   el('funding').hidden = !(activePool === 'household' && view === 'insights');
   document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-current', b.dataset.view === view ? 'page' : 'false'));
-  window.scrollTo(0,0);
+  if (reason === 'view') window.scrollTo(0,0);
   renderAvailable();
-  loadReport(true);
+  if (view === 'home') reveal(el('available'));
+  loadReport(reason);
   loadFunding();
 }
 
@@ -530,30 +612,31 @@ el('poolTabs').onclick = event => {
   activePool = tab.dataset.pool;
   setTheme(activePool);
   for (const button of el('poolTabs').children) button.setAttribute('aria-pressed', button === tab);
-  updateView();
-  for (const id of ['balance','spending','transactions']) {
-    const section = el(id);
-    section.classList.add('changed');
-    setTimeout(() => section.classList.remove('changed'), 230);
-  }
+  // CSS handles interruptible travel. Compress only near the end of the glide.
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) el('poolTabs').classList.add('settling');
+  updateView('filter');
 };
-document.querySelectorAll('[data-days]').forEach(button => button.onclick = () => {
+el('poolTabs').addEventListener('animationend', () => el('poolTabs').classList.remove('settling'));
+document.querySelectorAll('[data-days]').forEach((button, index) => button.onclick = () => {
+  if (currentDays === Number(button.dataset.days)) return;
   currentDays = Number(button.dataset.days);
+  el('periods').style.setProperty('--index',index);
   for (const b of el('periods').children) {
     b.classList.toggle('active',b === button);
     b.setAttribute('aria-pressed',b === button);
   }
-  loadReport(true);
+  loadReport('filter');
 });
 document.querySelectorAll('[data-view]').forEach(button => button.onclick = () => {
+  if (view === button.dataset.view) return window.scrollTo(0,0);
   view = button.dataset.view;
-  updateView();
+  updateView('view');
 });
 el('seeTx').onclick = () => document.querySelector('[data-view=transactions]').click();
-el('account').onclick = () => el('settingsBtn').click();
 
-async function loadAll(clear = true) {
-  await Promise.all([loadReport(clear), loadPools(), refreshPending(), loadFunding()]);
+async function loadAll(invalidate = true) {
+  if (invalidate) reports.clear();
+  await Promise.all([loadReport(), loadPools(), refreshPending(), loadFunding()]);
 }
 
 /* ---------- SWIPE (clip-path reveal) ---------- */
@@ -651,7 +734,7 @@ function attachSwipe(swipeEl) {
 
   const end = () => {
     const wasRight = currentDx >= rightThreshold();
-    const wasLeft = Math.abs(currentDx) >= leftThreshold();
+    const wasLeft = currentDx <= -leftThreshold();
     const didDrag = dragging;
 
     rowEl.style.transition = '';
@@ -661,8 +744,14 @@ function attachSwipe(swipeEl) {
     openSwipe = null;
     if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
 
-    if (didDrag && wasRight) setTimeout(() => openMoveSheet(txId), 220);
-    else if (didDrag && wasLeft) setTimeout(() => confirmDeleteSwipe(txId), 220);
+    if (didDrag && (wasRight || wasLeft)) {
+      const delay = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200;
+      setTimeout(() => {
+        if (!rowEl.isConnected || !rowEl.getClientRects().length || sheetStack.length) return;
+        if (wasRight) openMoveSheet(txId);
+        else confirmDeleteSwipe(txId);
+      }, delay);
+    }
     dragging = false;
   };
 
@@ -676,8 +765,8 @@ function attachSwipe(swipeEl) {
     if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
   };
 
-  rowEl.addEventListener('click', () => {
-    if (lockedDirection !== 'h') openMoveSheet(txId);
+  rowEl.addEventListener('click', event => {
+    if (event.detail === 0 || !lockedDirection) openMoveSheet(txId);
   });
   rowEl.addEventListener('touchstart', start, { passive: true });
   rowEl.addEventListener('touchmove', move, { passive: false });
@@ -699,8 +788,53 @@ function confirmDeleteSwipe(id) {
   fetch(`/api/transaction/${id}`, {method:'DELETE'})
     .then(res => { if (!res.ok) throw Error(); })
     .catch(() => alert('Failed to remove'))
-    .finally(() => loadAll(false));
+    .finally(() => loadAll());
 }
+
+// Keep stacked sheets (Settings > Trash) modal, including during keyboard use.
+const sheetStack = [];
+function showSheet(overlay, initial = overlay.querySelector('.sheet-close')) {
+  if (overlay.classList.contains('open')) return;
+  const previous = sheetStack.at(-1)?.overlay;
+  sheetStack.push({overlay, trigger:document.activeElement});
+  if (previous) previous.inert = true;
+  el('app').inert = document.querySelector('nav').inert = true;
+  overlay.inert = false;
+  overlay.classList.add('open');
+  overlay.querySelector('.sheet').scrollTop = 0;
+  initial.focus({preventScroll:true});
+}
+
+function hideSheet(overlay) {
+  if (sheetStack.at(-1)?.overlay !== overlay) return;
+  const {trigger} = sheetStack.pop();
+  overlay.classList.remove('open');
+  overlay.inert = true;
+  const previous = sheetStack.at(-1)?.overlay;
+  if (previous) previous.inert = false;
+  else el('app').inert = document.querySelector('nav').inert = false;
+  trigger?.focus({preventScroll:true});
+}
+
+document.querySelectorAll('.overlay').forEach(layer => {
+  layer.inert = true;
+  const dialog = layer.querySelector('.sheet');
+  dialog.setAttribute('aria-modal','true');
+  dialog.setAttribute('aria-label', dialog.querySelector('.sheet-title').textContent);
+});
+document.addEventListener('keydown', event => {
+  const top = sheetStack.at(-1)?.overlay;
+  if (!top || top.inert) return;
+  if (event.key === 'Escape') top.querySelector('.sheet-close').click();
+  if (event.key !== 'Tab') return;
+  const controls = [...top.querySelectorAll('button,input,select,summary,a[href],[tabindex="0"]')]
+    .filter(control => !control.disabled && control.getClientRects().length);
+  const first = controls[0], last = controls.at(-1);
+  if (document.activeElement === (event.shiftKey ? first : last)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first)?.focus();
+  }
+});
 
 /* ---------- MOVE SHEET ---------- */
 const moveOverlay = document.getElementById('moveOverlay');
@@ -729,9 +863,9 @@ function openMoveSheet(id) {
         location.assign('/categorize?id=' + id);
       } else await loadAll();
     } catch (err) { alert(err.message); }
-    finally { moveOverlay.inert = false; }
+    finally { moveOverlay.inert = !moveOverlay.classList.contains('open'); }
   };
-  moveOverlay.classList.add('open');
+  showSheet(moveOverlay);
 }
 el('saveEdit').onclick = async () => {
   try {
@@ -739,11 +873,11 @@ el('saveEdit').onclick = async () => {
     moveOverlay.inert = true;
     await requestJSON('/api/update_category', {transaction_id:moveTxId,...expense});
     closeMoveSheet();
-    await loadAll(false);
+    await loadAll();
   } catch (error) { alert(error.message); }
-  finally { moveOverlay.inert = false; }
+  finally { moveOverlay.inert = !moveOverlay.classList.contains('open'); }
 };
-function closeMoveSheet() { moveOverlay.classList.remove('open'); moveTxId = null; }
+function closeMoveSheet() { hideSheet(moveOverlay); moveTxId = null; }
 document.getElementById('moveClose').addEventListener('click', closeMoveSheet);
 document.getElementById('moveCancel').addEventListener('click', closeMoveSheet);
 moveOverlay.addEventListener('click', (e) => { if (e.target === moveOverlay) closeMoveSheet(); });
@@ -766,11 +900,10 @@ function openSheet() {
   const now = new Date();
   el('mDate').value = new Date(now - now.getTimezoneOffset()*60000).toISOString().split('T')[0];
   document.getElementById('mTime').value = now.toTimeString().slice(0, 5);
-  overlay.classList.add('open');
-  setTimeout(() => document.getElementById('mAmount').focus(), 100);
+  showSheet(overlay, el('mAmount'));
 }
 function closeSheet() {
-  overlay.classList.remove('open');
+  hideSheet(overlay);
   document.getElementById('mAmount').value = '';
 }
 document.getElementById('addBtn').addEventListener('click', openSheet);
@@ -797,7 +930,7 @@ document.getElementById('sheetSave').addEventListener('click', async () => {
     const data = await res.json();
     if (data.success) {
       closeSheet();
-      await loadAll(false);
+      await loadAll();
       if (!data.bucket) alert('Saved to inbox for pool review.');
       else if (data.bucket !== activePool) alert('Saved in ' + titleCase(data.bucket));
     }
@@ -864,7 +997,7 @@ async function loadPendingList() {
           .then(res => {
             if (!res.ok) throw new Error('failed');
             if (row) row.remove();
-            loadAll(false);
+            loadAll();
           })
           .catch(() => {
             alert('Failed to remove');
@@ -875,9 +1008,9 @@ async function loadPendingList() {
   } catch (err) { list.innerHTML = '<div class="empty">Could not load</div>'; }
 }
 
-inboxBtn.addEventListener('click', () => { pendingOverlay.classList.add('open'); loadPendingList(); });
-document.getElementById('pendingClose').addEventListener('click', () => pendingOverlay.classList.remove('open'));
-pendingOverlay.addEventListener('click', (e) => { if (e.target === pendingOverlay) pendingOverlay.classList.remove('open'); });
+inboxBtn.addEventListener('click', () => { showSheet(pendingOverlay); loadPendingList(); });
+document.getElementById('pendingClose').addEventListener('click', () => hideSheet(pendingOverlay));
+pendingOverlay.addEventListener('click', (e) => { if (e.target === pendingOverlay) hideSheet(pendingOverlay); });
 
 /* ---------- SETTINGS + PUSH ---------- */
 const settingsOverlay = document.getElementById('settingsOverlay');
@@ -982,12 +1115,12 @@ pushResetBtn.addEventListener('click', async () => {
 });
 
 document.getElementById('settingsBtn').addEventListener('click', () => {
-  settingsOverlay.classList.add('open');
+  showSheet(settingsOverlay);
   loadPools();
   updatePushStatus();
 });
-document.getElementById('settingsClose').addEventListener('click', () => settingsOverlay.classList.remove('open'));
-settingsOverlay.addEventListener('click', (e) => { if (e.target === settingsOverlay) settingsOverlay.classList.remove('open'); });
+document.getElementById('settingsClose').addEventListener('click', () => hideSheet(settingsOverlay));
+settingsOverlay.addEventListener('click', (e) => { if (e.target === settingsOverlay) hideSheet(settingsOverlay); });
 
 /* ---------- TRASH ---------- */
 const trashOverlay = document.getElementById('trashOverlay');
@@ -1018,19 +1151,25 @@ async function loadTrash() {
         btn.disabled = true;
         btn.textContent = 'Restoring…';
         fetch(`/api/restore/${id}`, { method: 'POST' })
-          .then(res => { if (!res.ok) throw new Error('failed'); loadTrash(); loadAll(false); })
+          .then(res => { if (!res.ok) throw new Error('failed'); loadTrash(); loadAll(); })
           .catch(() => { alert('Failed to restore'); btn.disabled = false; btn.textContent = 'Restore'; });
       });
     });
   } catch (err) { trashList.innerHTML = '<div class="empty">Could not load</div>'; }
 }
 
+el('trashSettingsBtn').onkeydown = event => {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    el('trashSettingsBtn').click();
+  }
+};
 document.getElementById('trashSettingsBtn').addEventListener('click', () => {
-  trashOverlay.classList.add('open');
+  showSheet(trashOverlay);
   loadTrash();
 });
-document.getElementById('trashClose').addEventListener('click', () => trashOverlay.classList.remove('open'));
-trashOverlay.addEventListener('click', (e) => { if (e.target === trashOverlay) trashOverlay.classList.remove('open'); });
+document.getElementById('trashClose').addEventListener('click', () => hideSheet(trashOverlay));
+trashOverlay.addEventListener('click', (e) => { if (e.target === trashOverlay) hideSheet(trashOverlay); });
 
 /* ---------- INIT ---------- */
 
